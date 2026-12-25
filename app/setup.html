@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Set up PC Remote</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #eee; font: 17px/1.45 -apple-system, system-ui, sans-serif; padding: calc(env(safe-area-inset-top) + 20px) 20px 150px; }
+  main { max-width: 460px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: #bbb; }
+  b { color: #fff; }
+  .step { background: #1c1c20; border-radius: 14px; padding: 16px; margin: 14px 0; }
+  .step h2 { font-size: 19px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+  .num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #3b82f6; color: #fff; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  ol { margin: 0; padding-left: 22px; }
+  li { margin: 7px 0; color: #ccc; }
+  .path { display: block; margin-top: 4px; padding: 8px 10px; background: #2a2a2e; border-radius: 8px; color: #fff; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 15px; background: #3b82f6; color: #fff; font: 600 18px/1.2 -apple-system, system-ui, sans-serif; text-align: center; text-decoration: none; }
+  .note { font-size: 15px; color: #aaa; margin: 10px 0 0; }
+  .warn { background: #3a2f14; color: #ffd98a; border-radius: 12px; padding: 14px; margin: 14px 0; }
+  #status { position: fixed; left: 0; right: 0; bottom: 0; background: #1c1c20; border-top: 1px solid #333; padding: 14px 20px calc(env(safe-area-inset-bottom) + 14px); text-align: center; }
+  #status .btn { max-width: 460px; margin: 10px auto 0; background: #333; padding: 12px; font-size: 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="checking"><h1>One moment</h1><p>Checking if this phone is already set up.</p></div>
+
+  <div id="steps" hidden>
+    <h1>Set up this phone</h1>
+    <p>You do this once. It takes about 2 minutes. After this, everything you type is encrypted on its way to your PC.</p>
+    <div class="warn" id="notsafari" hidden>This needs <b>Safari</b>. Open Safari and type this address:<br><b id="here"></b></div>
+
+    <div id="iphone" hidden>
+      <section class="step">
+        <h2><span class="num">1</span>Download the profile</h2>
+        <a class="btn" href="/pc-remote.mobileconfig">Download</a>
+        <p class="note">Tap <b>Allow</b>, then tap <b>Close</b>.</p>
+      </section>
+      <section class="step">
+        <h2><span class="num">2</span>Install it</h2>
+        <ol>
+          <li>Open the <b>Settings</b> app.</li>
+          <li>Tap <b>Profile Downloaded</b> near the top. Do this within 8 minutes.<span class="note" style="display:block">Can't see it? Tap <b>General</b>, then <b>VPN &amp; Device Management</b>. Still nothing? Tap Download again.</span></li>
+          <li>Tap <b>Install</b> and enter your iPhone passcode.</li>
+          <li>Tap <b>Install</b> until you see <b>Done</b>. Tap <b>Done</b>.</li>
+        </ol>
+        <p class="note">Your iPhone won't let you install it? Turn off Stolen Device Protection (Settings &rsaquo; Face ID &amp; Passcode), install, then turn it back on.</p>
+        <p class="note">Your iPhone shows a warning that the profile is not signed or not verified. This is expected, because your own PC made it.</p>
+      </section>
+      <section class="step">
+        <h2><span class="num">3</span>Turn it on</h2>
+        <ol>
+          <li>In <b>Settings</b>, open:<span class="path">General &rsaquo; About &rsaquo; Certificate Trust Settings</span><span class="note" style="display:block">It is at the very bottom of the About page.</span></li>
+          <li>Turn on the switch next to <b class="label">PC Remote</b>.</li>
+          <li>Tap <b>Continue</b>.</li>
+        </ol>
+      </section>
+      <section class="step">
+        <h2><span class="num">4</span>Come back here</h2>
+        <p style="margin:0">Open Safari again. This page continues by itself.</p>
+      </section>
+    </div>
+
+    <div id="android" hidden>
+      <section class="step">
+        <h2><span class="num">1</span>Download the certificate</h2>
+        <a class="btn" href="/pc-remote.crt">Download</a>
+      </section>
+      <section class="step">
+        <h2><span class="num">2</span>Install it</h2>
+        <ol>
+          <li>Open the <b>Settings</b> app and search for <b>CA certificate</b>.</li>
+          <li>Tap <b>CA certificate</b>, then tap <b>Install anyway</b>.</li>
+          <li>Select the file <b>pc-remote.crt</b>. Android may ask you to set a screen lock first.</li>
+        </ol>
+        <p class="note">Android shows a general privacy warning for every certificate. The names of these menus are different on some phones.</p>
+      </section>
+      <section class="step">
+        <h2><span class="num">3</span>Come back here</h2>
+        <p style="margin:0">This page continues by itself.</p>
+      </section>
+    </div>
+
+    <p class="note">Is this safe? The certificate was made on your own PC, only for PC Remote. The key that could make more certificates was deleted right away. To undo this later on an iPhone, open Settings &rsaquo; General &rsaquo; VPN &amp; Device Management and remove <span class="label">PC Remote</span>.</p>
+  </div>
+</main>
+<div id="status" hidden><span id="msg">Waiting for you to finish the steps.</span><button class="btn" id="check">Check now</button></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ua = navigator.userAgent;
+const isAndroid = /Android/.test(ua);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let origins = [], done = false, running = null;
+
+// This only works once the phone trusts this PC's certificate. No data is read or sent.
+async function trusted(origin) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    await fetch(origin + "/ping", { mode: "no-cors", cache: "no-store", signal: stop.signal });
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// If a check is already running, share its answer instead of starting another
+function check() {
+  if (!running) running = runCheck().finally(() => { running = null; });
+  return running;
+}
+async function runCheck() {
+  if (done || !origins.length) return done;
+  // The PC's name comes first because it keeps working if the address changes
+  const ok = await Promise.all(origins.map(trusted));
+  const i = ok.indexOf(true);
+  if (i < 0) return false;
+  done = true;
+  $("msg").textContent = "It works. Opening PC Remote.";
+  location.replace(origins[i] + "/");
+  return true;
+}
+
+(async () => {
+  try {
+    const info = await (await fetch("/info", { cache: "no-store" })).json();
+    origins = info.origins;
+    document.querySelectorAll(".label").forEach((e) => { e.textContent = info.label; });
+  } catch (e) {
+    $("checking").innerHTML = "<h1>Get a new code</h1><p>On your PC, open <b>PC Remote</b> and select <b>Pair a phone</b>. Then scan the new QR code.</p>";
+    return;
+  }
+  if (await check()) return;
+  $("checking").hidden = true;
+  $("steps").hidden = false;
+  $("status").hidden = false;
+  $(isAndroid ? "android" : "iphone").hidden = false;
+  $("here").textContent = location.host;
+  $("notsafari").hidden = isAndroid || !/CriOS|FxiOS|EdgiOS|OPT\//.test(ua);
+  while (!done) { await wait(3000); if (!document.hidden) await check(); }
+})();
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+$("check").addEventListener("click", async () => {
+  $("msg").textContent = "Checking.";
+  if (!(await check()) && !done) $("msg").textContent = isAndroid ? "Not ready yet. Please finish step 2." : "Not ready yet. Check that the switch in step 3 is on.";
+});
+</script>
+</body>
+</html>

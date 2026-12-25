@@ -1,0 +1,92 @@
+/* The phone lies on its side. index.html only loads this file for a wide and low window.
+   Tabs on the left edge, status on the right edge, and between them the open tab next to the touchpad. */
+body { display: grid; grid-template: minmax(0, 1fr) / 60px minmax(0, 1fr) minmax(0, 1fr) 60px; gap: 8px;
+  padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+#tabs { grid-area: 1 / 1; flex-direction: column; height: auto; min-height: 0; margin: 0; }
+#tabs .tab { min-height: 0; width: 100%; font-size: 10px; }
+#top { grid-area: 1 / 4; flex-direction: column; height: auto; min-height: 0; min-width: 0; padding: 4px 0; }
+#status { flex-direction: column; justify-content: center; gap: 6px; width: 100%; height: auto; min-height: 52px; padding: 4px 0; font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
+#heldpill { width: 100%; height: auto; min-height: 44px; margin: 0; padding: 6px 2px; font-size: 11px; line-height: 1.3; border-radius: 12px; }
+#look { margin: auto 0 0; }
+#heldpill:not([hidden]) + #look { margin: auto 0 0; }
+#look, #pwr { width: 100%; padding: 0; flex: none; }
+#pwr { font-size: 12px; }
+html[data-photo] #top { border-radius: 16px; }
+#look svg { margin: 0 auto; }
+/* Power opens beside its own button, over the touchpad */
+#powerbar { grid-area: 1 / 3; align-self: end; z-index: 2; height: 52px; gap: 6px; padding: 0 6px; margin-bottom: 6px; }
+#powerbar .k { box-shadow: 0 4px 18px rgba(0, 0, 0, .45); }
+
+.panel.active { grid-area: 1 / 2; min-width: 0; min-height: 0; max-height: 100%; align-self: center; }
+#mousearea { grid-area: 1 / 3; min-width: 0; }
+/* Mouse: big buttons for the left thumb, the touchpad for the right one */
+body[data-tab=mouse] #mousearea { grid-column: 2 / 4; display: grid; grid-template: minmax(0, 1fr) auto / minmax(150px, 1fr) minmax(0, 2.4fr); gap: 8px; }
+body[data-tab=mouse] .pad { grid-area: 1 / 2 / 3 / 3; }
+body[data-tab=mouse] .mbtns { height: auto; display: grid; grid-template: 2fr 1fr / 1fr 1fr; gap: 8px; }
+.mbtns .k:nth-child(1) { order: 1; } .mbtns .k:nth-child(3) { order: 2; } .mbtns .k:nth-child(2) { order: 3; } .mbtns .k:nth-child(4) { order: 4; }
+body[data-tab=mouse] .speedrow { display: grid; grid-template: auto 40px / 1fr auto; height: auto; gap: 0 6px; font-size: 13px; }
+.speedrow input { grid-area: 2 / 1 / 3 / 3; width: 100%; height: 40px; }
+.speedrow .sv { grid-area: 1 / 2; }
+
+/* The open tab uses the whole height, so every button is as large as it can be */
+.lbl { display: none; }
+#keys.active, #win.active, #media.active, #clip.active { align-self: stretch; }
+#win .grid { flex: 1; grid-auto-rows: minmax(0, 1fr); }
+#win .grid:nth-of-type(6) { flex: 2.1; }
+#media .grid { flex: 1; grid-auto-rows: minmax(0, 1fr); }
+#kbd { flex: 1; min-height: 0; }
+#np, #fgrid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+#np .k { font-size: 16px; }
+#np .k:first-child { font-size: 13px; }
+#modesw { flex: none; }
+#kbbar { flex: none; display: grid; grid-template: 44px 44px / repeat(20, 1fr); height: auto; }
+#kbbar .k { grid-column: span 4; }
+#kbbar .k:nth-child(n+6) { grid-column: span 5; }
+#typebox { flex: 1; min-height: 0; }
+#typebox #tbox { flex: 1; height: auto; min-height: 44px; font-size: 18px; }
+#trow { flex: none; }
+#clip #cliptext { flex: 1; height: auto; min-height: 44px; }
+.btns { flex: none; }
+#clip .btns .k { font-size: 14px; }
+
+/* Screen: only the picture, as large as it fits, with its tools beside it. Menu brings the edges back. */
+#screen.active { grid-column: 2 / 4; flex-direction: row; align-self: stretch; }
+body[data-tab=screen] #mousearea { display: none; }
+#screen #scstage { height: auto !important; min-width: 0; }
+#screen #sctools { flex-direction: column; width: 76px; }
+#screen #scmenu { display: block; }
+#screen #sctools .k { flex: 0 1 60px; min-height: 40px; font-size: 13px; }
+body[data-tab=screen]:not(.menu) { grid-template-columns: 0 minmax(0, 1fr) 0 0; gap: 0; }
+body[data-tab=screen]:not(.menu) :is(#tabs, #powerbar) { display: none; }
+/* A key that is held down stays in sight */
+body[data-tab=screen]:not(.menu) #top { display: none; }
+body[data-tab=screen]:not(.menu):has(#heldpill:not([hidden])) { grid-template-columns: 0 minmax(0, 1fr) 0 60px; gap: 0 4px; }
+body[data-tab=screen]:not(.menu):has(#heldpill:not([hidden])) #top { display: flex; }
+
+/* The phone's keyboard covers more than half of the height, so only two rows and a small touchpad stay */
+body.typing { padding-top: 6px; padding-bottom: 6px; grid-template-columns: 0 minmax(0, 1fr) 132px 0; gap: 6px 0; }
+body.typing #mousearea { margin-left: 6px; }
+body.typing #kbbar { display: flex; height: 44px; }
+body.typing #typebox { flex-direction: row; }
+body.typing #typebox #tbox { flex: 1; min-width: 0; height: 100%; padding-top: 8px; }
+body.typing #typebox #trow { flex: 0 0 250px; height: 100%; min-height: 44px; }
+body.typing #tclear { right: 256px; }
+body.typing[data-tab=clip] { grid-template-columns: 0 minmax(0, 1fr) 0 0; }
+body.typing[data-tab=clip] #mousearea { display: none; }
+body.typing #clip { flex-direction: row; }
+body.typing #clip .btns { height: auto; width: 300px; }
+body.typing #clipstatus { display: none; }
+
+/* The theme menu opens at the side, so the other half still shows the theme you just tapped */
+#looks { inset: 0 0 0 auto; width: calc(min(400px, 54%) + env(safe-area-inset-right)); height: 100%; border-radius: 20px 0 0 20px; padding-right: env(safe-area-inset-right); }
+#looks[open] { animation-name: side; }
+@keyframes side { from { transform: translateX(100%); } }
+#dlg { width: min(460px, 70vw); max-height: calc(100% - 12px); padding: 14px 20px; }
+#dlg p { margin-bottom: 10px; line-height: 1.35; }
+#dlg input { height: 46px; margin-bottom: 8px; }
+body.typing #screen #sctools .k:nth-child(n+3) { display: none; }
+body.typing[data-tab=screen] { grid-template-columns: 0 minmax(0, 1fr) 0 0; gap: 0; }
+
+/* Pictures made for an upright phone are cut differently here, so words on top of them need help */
+html[data-theme=synthwave] :is(.speedrow, #clipstatus:not(:empty)) { background: rgba(23, 11, 46, .85); border-radius: 10px; padding: 2px 8px; }
+html[data-theme=desert] :is(#tabs, #top) { --out: #fff0dc; text-shadow: 0 1px 3px rgba(43, 20, 40, .9); }

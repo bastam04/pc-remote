@@ -1,0 +1,9 @@
+* text=auto
+# Windows batch and VBScript files must keep CRLF line endings or they break.
+*.bat text eol=crlf
+*.vbs text eol=crlf
+*.txt text eol=crlf
+*.png binary
+*.gif binary
+*.mp4 binary
+*.ico binary

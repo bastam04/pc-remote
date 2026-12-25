@@ -1,0 +1,17 @@
+# Never commit a real token, key, list of phones or log
+token.txt
+phones.json
+screen-on
+setup-done
+pair.json
+certs/
+*.log
+*.new
+allowed_hosts.txt
+
+__pycache__/
+*.pyc
+.venv/
+
+build/
+dist/

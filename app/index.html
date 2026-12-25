@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-title" content="PC Remote">
+<title>PC Remote</title>
+<link rel="stylesheet" href="/theme-details.css">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  /* Every color and shape comes from the theme. These are Midnight, in case themes.js can't load. */
+  :root { --bg: #000; --back: none; --pad: #1c1c1e; --key: #2c2c2e; --down: #4a4a52; --text: #eee; --muted: #98989f; --accent: #0a84ff; --on-accent: #fff;
+    --line: transparent; --field: #1c1c1e; --field-line: #444; --sheet: #1c1c1e; --danger: #4a2323; --on-danger: #fff; --good: #3c6; --bad: #f99;
+    --radius: 12px; --pad-radius: 20px; --font: -apple-system, system-ui, sans-serif; --shadow: none; --border: 0px; }
+  html { height: 100%; background: var(--bg); }
+  body { position: fixed; inset: 0 0 auto 0; height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); touch-action: manipulation; overflow: hidden;
+    padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom); display: flex; flex-direction: column; gap: 8px; }
+  #back { position: absolute; inset: 0; background: var(--back); background-size: cover; background-position: center; }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #back, #fx { pointer-events: none; }
+  body > :not(#back, #fx, dialog) { position: relative; }
+  button { font-family: inherit; }
+  [hidden] { display: none !important; }
+  #top { display: flex; align-items: center; gap: 6px; height: 44px; flex: none; }
+  #status, #pwr, #look { height: 44px; background: none; border: 0; color: var(--out, var(--muted)); font-size: 15px; border-radius: 22px; padding: 0 14px; }
+  #status { display: flex; align-items: center; gap: 8px; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); flex: none; box-shadow: 0 0 0 2px var(--dot-ring, transparent); }
+  #status.off { color: var(--bad); }
+  #status.on #dot { background: var(--good); }
+  #status, #pwr { text-shadow: inherit; }
+  #heldpill { text-shadow: none; height: 36px; margin: 0 auto; border: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent); font-size: 14px; padding: 0 12px; }
+  #look { margin-left: auto; padding: 0 10px; }
+  #look svg { width: 24px; height: 24px; display: block; }
+  #heldpill:not([hidden]) + #look { margin-left: 0; }
+  #pwr.open { background: var(--key); color: var(--key-text, var(--text)); }
+  .topbar { display: none; gap: 6px; height: 48px; flex: none; }
+  .topbar.open { display: flex; }
+  #powerbar .k { background: var(--danger); color: var(--on-danger); }
+  .topbar .k { font-size: 15px; }
+  #mousearea { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pad { flex: 1; min-height: 0; background: var(--pad); border: var(--border) solid var(--line); border-radius: var(--pad-radius); box-shadow: var(--shadow); touch-action: none; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; padding: 6px; overflow: hidden; }
+  .pad { position: relative; }
+  .pad * { pointer-events: none; }
+  .rail { position: absolute; right: 9px; top: 25%; bottom: 25%; width: 4px; border-radius: 2px; background: var(--muted); opacity: .6; }
+  .pad.scrolling .rail { background: var(--mark, var(--accent)); opacity: 1; }
+  html[data-photo] .rail { opacity: 1; box-shadow: 0 0 0 2px var(--plate); }
+  .pad.dragging { outline: 2px solid var(--mark, var(--accent)); outline-offset: -2px; }
+  .mbtns { display: flex; gap: 6px; height: 60px; flex: none; }
+  .mbtns .k { font-size: 15px; }
+  .speedrow { display: flex; align-items: center; gap: 10px; flex: none; height: 44px; color: var(--out, var(--muted)); font-size: 14px; padding: 0 4px; }
+  .speedrow input { flex: 1; height: 44px; margin: 0; accent-color: var(--accent); }
+  .speedrow .sv { width: 38px; text-align: right; }
+  body:not([data-tab=mouse]) .mouseonly { display: none; }
+  body[data-tab=mouse] .short, body:not([data-tab=mouse]) .long { display: none; }
+  .panel { display: none; flex: none; }
+  .panel.active { display: flex; flex-direction: column; gap: 6px; }
+  .k { flex: 1; min-width: 0; background: var(--key); border: var(--border) solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--key-text, var(--text)); font-size: 15px; padding: 0 2px; }
+  .k:active { background: var(--down); color: var(--down-text, var(--key-text, var(--text))); }
+  .k.held, .k.on { background: var(--accent); color: var(--on-accent); box-shadow: var(--held-ring, var(--shadow)); }
+  .grid { display: grid; gap: 6px; }
+  .lbl { font-size: 12px; color: var(--out, var(--muted)); padding: 2px 4px 0; }
+  .g4 { grid-template-columns: repeat(4, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g2 { grid-template-columns: repeat(2, 1fr); }
+  #win .grid { grid-auto-rows: 46px; }
+  #win .k { font-size: 14px; }
+  #win .k.danger { background: var(--danger); color: var(--on-danger); }
+  #media .grid { grid-auto-rows: 76px; }
+  #media .k { font-size: 13px; }
+  #media .k b { display: block; font-size: 22px; font-weight: 400; }
+  #np { grid-auto-rows: 52px; }
+  #np .k { font-size: 18px; }
+  #fgrid { grid-auto-rows: 48px; }
+  #kbd { display: flex; flex-direction: column; gap: 6px; }
+  #modesw { display: flex; height: 44px; background: var(--solid, var(--pad)); border-radius: var(--radius); padding: 3px; }
+  #modesw .k { background: none; box-shadow: none; color: var(--muted); font-size: 14px; height: 44px; margin: -3px 0; border: solid transparent; border-width: 3px 0; background-clip: padding-box; }
+  #modesw .k.on { background-color: var(--down); color: var(--down-text, var(--text)); }
+  html[data-theme=mine] #modesw .k.on { box-shadow: var(--seg-ring); }
+  #kbbar { display: flex; gap: 4px; height: 44px; }
+  #kbbar .k { font-size: 14px; }
+  #typebox { display: flex; flex-direction: column; gap: 6px; position: relative; }
+  #tbox { width: 100%; height: 104px; background: var(--field); color: var(--pad-text, var(--text)); border: 1px solid var(--field-line); border-radius: var(--radius); padding: 8px 46px 8px 10px; font-size: 22px; line-height: 1.3; font-family: inherit; resize: none; user-select: text; -webkit-user-select: text; display: block; }
+  #tclear { position: absolute; right: 0; top: 0; width: 44px; height: 44px; background: none; border: 0; color: var(--muted); font-size: 20px; }
+  #trow { display: flex; gap: 6px; height: 44px; }
+  #tsend { background: var(--accent); color: var(--on-accent); }
+  #cliptext { width: 100%; height: 110px; background: var(--field); color: var(--pad-text, var(--text)); border: 1px solid var(--field-line); border-radius: var(--radius); padding: 10px; font-size: 16px; font-family: inherit; resize: none; user-select: text; -webkit-user-select: text; display: block; }
+  .btns { display: flex; gap: 6px; height: 48px; }
+  #clipstatus { min-height: 20px; font-size: 14px; text-align: center; color: var(--out, var(--text)); }
+  #clipstatus.bad { color: var(--bad); }
+  #tabs { display: flex; height: 52px; flex: none; margin: 0 -8px; }
+  #top, #tabs, .lbl, .speedrow, #clipstatus { text-shadow: var(--halo, none); }
+  #tabs { background: var(--bar, none); }
+  /* On a photo every word outside the buttons gets a plate of its own, because the picture can have any color */
+  html[data-photo] #top { background: var(--bar); border-radius: 22px; }
+  html[data-photo] .lbl { width: fit-content; padding: 1px 8px; border-radius: 9px; background: var(--bar); }
+  html[data-photo] .speedrow { background: var(--bar); border-radius: 14px; padding: 0 10px; }
+  html[data-photo] #clipstatus:not(:empty) { align-self: center; padding: 1px 10px; border-radius: 10px; background: var(--bar); }
+  .pad span { padding: 4px 12px; border-radius: 12px; background: var(--plate, none); }
+  html[data-theme=mine] .tab.active { background: var(--tab-on); border-radius: 14px; }
+  .tab { text-shadow: inherit; flex: 1; min-width: 0; background: none; border: 0; color: var(--out, var(--muted)); font-size: 11px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tab.active { color: var(--out-accent, var(--accent)); font-weight: 700; }
+  .tab.active svg { stroke-width: 2.2; }
+  #look svg, .tab svg { filter: var(--icon-halo, none); }
+  /* The iPhone keyboard is open: show only what helps while typing */
+  body.typing #top, body.typing #tabs, body.typing #modesw, body.typing .topbar { display: none; }
+  body.typing { padding-top: 6px; padding-bottom: 6px; }
+  body:not(.typing) #tdone { display: none; }
+  /* Small movements, like in the phone's own apps */
+  .k, .tab, .look { transition: transform .18s cubic-bezier(.3, 1.4, .6, 1), background-color .15s; }
+  .k:active { transform: scale(.96); transition-duration: .05s; }
+  .tab:active svg { transform: scale(.88); }
+  .tab svg { transition: transform .18s cubic-bezier(.3, 1.4, .6, 1); }
+  .look:active { transform: scale(.95); }
+  .panel.active { animation: appear .18s ease-out; }
+  #looks[open] { animation: rise .32s cubic-bezier(.2, .9, .3, 1); }
+  #dlg[open] { animation: pop .2s cubic-bezier(.2, .9, .3, 1); }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes rise { from { transform: translateY(100%); } }
+  @keyframes pop { from { opacity: 0; transform: scale(.94); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  input[type=range] { -webkit-appearance: none; appearance: none; background: none; touch-action: pan-y; }
+  input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(var(--slider, var(--accent)), var(--slider, var(--accent))) 0 / var(--fill, 50%) 100% no-repeat, color-mix(in srgb, var(--out, var(--text)) 28%, transparent); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .35), 0 0 0 .5px rgba(0, 0, 0, .15); }
+  @media (max-height: 620px) {
+    body { gap: 5px; }
+    .lbl { display: none; }
+    #win .grid { grid-auto-rows: 44px; } 
+    #np { grid-auto-rows: 44px; }
+    #fgrid { grid-auto-rows: 44px; }
+    #media .grid { grid-auto-rows: 64px; }
+    #cliptext { height: 80px; }
+  }
+  @media (max-height: 400px) { #tbox { height: 74px; } }
+  textarea::placeholder { color: var(--muted); opacity: 1; }
+  dialog { border: var(--border) solid var(--line); border-radius: var(--pad-radius); background: var(--sheet); color: var(--sheet-text, var(--text)); width: min(330px, 88vw); padding: 22px; text-align: center; }
+  dialog::backdrop { background: rgba(0, 0, 0, .65); }
+  dialog h2 { font-size: 19px; margin: 0 0 8px; }
+  dialog p { font-size: 15px; line-height: 1.45; color: var(--sheet-text, var(--muted)); margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; }
+  dialog input { width: 100%; height: 54px; margin: 0 0 12px; border: 0; border-radius: var(--radius); background: var(--key); color: var(--text); font-size: 26px; letter-spacing: 4px; text-align: center; }
+  dialog .btns .k { font-size: 17px; }
+  #dok { background: var(--accent); color: var(--on-accent); }
+  #dok.danger { background: #c4302b; color: #fff; }
+  /* The theme menu, and every question while someone uses their own theme, has fixed colors. So no choice can
+     make them unreadable, and there is always a way back. */
+  #looks, html[data-theme=mine] #dlg { --sheet: #1c1c1e; --key: #3a3a3c; --down: #58585c; --text: #fff; --key-text: #fff; --down-text: #fff; --muted: #b4b4ba; --accent: #0a84ff; --on-accent: #fff;
+    --sheet-text: #fff; --sheet-accent: #4da3ff; --out: #fff; --slider: #0a84ff; --radius: 12px; --pad-radius: 20px; --shadow: none; --border: 0px; --line: transparent; --held-ring: none; color-scheme: dark; text-shadow: none; }
+  html[data-light] #looks, html[data-light][data-theme=mine] #dlg { --sheet: #f2f2f7; --key: #dcdce2; --down: #c2c2ca; --text: #1c1c1e; --key-text: #1c1c1e; --down-text: #1c1c1e; --muted: #63636b; --accent: #0067d6;
+    --sheet-text: #1c1c1e; --sheet-accent: #0067d6; --out: #1c1c1e; --slider: #0067d6; color-scheme: light; }
+  html[data-theme=mine] #dok:not(.danger) { background: #0067d6; color: #fff; }
+  #looks { background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; }
+  /* The theme menu is a sheet at the bottom, so the page above shows the theme you just tapped */
+  #looks { outline: none; position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; height: 62%; max-height: none; padding: 0; border-radius: 20px 20px 0 0; font-family: -apple-system, system-ui, sans-serif; text-transform: none; clip-path: none; }
+  #looks[open] { display: flex; flex-direction: column; }
+  #looks::backdrop { background: none; }
+  .lhead { position: relative; flex: none; height: 54px; display: flex; align-items: center; justify-content: center; }
+  .lhead h2 { font-size: 17px; margin: 0; }
+  .ldone { position: absolute; right: 6px; top: 5px; height: 44px; padding: 0 12px; border: 0; background: none; color: var(--sheet-accent, var(--accent)); font-size: 17px; font-weight: 600; }
+  .lleft { right: auto; left: 6px; font-weight: 400; }
+  .lbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 0 16px calc(env(safe-area-inset-bottom) + 20px); }
+  .lbody h3 { font-size: 13px; font-weight: 600; color: var(--sheet-text, var(--muted)); text-align: left; margin: 14px 2px 8px; }
+  .lgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+  .look { border: 0; background: none; padding: 0; color: inherit; font-size: 12px; min-width: 0; }
+  .art { position: relative; display: block; height: 74px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(128, 128, 128, .45); }
+  .art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .art .p { position: absolute; inset: 9px 9px 30px; border-radius: 7px; }
+  .art .ks { position: absolute; inset: auto 9px 9px; height: 15px; display: flex; gap: 4px; }
+  .art .ks i { flex: 1; border-radius: 4px; }
+  .look.chosen .art { box-shadow: 0 0 0 3px var(--accent); }
+  .look.chosen .nm { font-weight: 700; }
+  .nm { display: block; margin-top: 6px; line-height: 1.2; }
+  .lrow { display: flex; align-items: center; gap: 10px; min-height: 50px; font-size: 16px; }
+  .lrow[hidden] { display: none; }
+  .lrow > span:first-child { flex: 1; text-align: left; }
+  .dye { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .5), 0 0 0 3px var(--sheet), 0 0 0 4.5px var(--muted); margin-right: 6px; }
+  .dye input { position: absolute; inset: -8px; width: 52px; height: 52px; margin: 0; padding: 0; border: 0; opacity: 0; }
+  .lrow input[type=range] { flex: 1.2; height: 44px; margin: 0; background: none; accent-color: var(--accent); }
+  .lrow select, .lbtn { height: 42px; border: 0; border-radius: 10px; padding: 0 12px; background: var(--key); color: var(--text); font: inherit; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+  .lrow select { -webkit-appearance: none; appearance: none; padding-right: 30px; background: var(--key) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") right 12px center / 10px no-repeat; }
+  .lbtn { position: relative; overflow: hidden; }
+  .lbtn[hidden] { display: none; }
+  .lrow .lfile { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font-size: 60px; }
+  .lwide { width: 100%; height: 46px; margin-top: 10px; }
+  .lwarn { min-height: 20px; margin: 6px 0 0 !important; font-size: 14px !important; font-weight: 600; color: var(--sheet-text, var(--bad)) !important; }
+</style>
+<!-- The width keeps out upright phones, whose window gets low when the keyboard opens -->
+<link rel="stylesheet" href="/wide.css" media="(orientation: landscape) and (min-width: 540px) and (max-height: 520px)">
+<script src="/effects.js"></script>
+<script src="/glass.js"></script>
+<script src="/themes.js"></script>
+</head>
+<body>
+<div id="back"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="top">
+  <button id="status" class="off" aria-live="polite"><span id="dot"></span><span id="stext">Connecting</span></button>
+  <button id="heldpill" hidden></button>
+  <button id="look" aria-label="Themes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.300 0 2-.9 2-1.900 0-1.300-1-1.600-1-2.700 0-.9.7-1.500 1.700-1.500H17a4 4 0 0 0 4-4C21 6.500 17 3 12 3z"/><path d="M7.500 11.500h.01M10 7.500h.01M14.500 7.500h.01"/></svg></button>
+  <button id="pwr">Power</button>
+</div>
+<div id="powerbar" class="topbar">
+  <button class="k" data-a="sleep">Sleep</button>
+  <button class="k" data-a="restart">Restart</button>
+  <button class="k" data-a="shutdown">Shut down</button>
+</div>
+
+<div id="mousearea"></div>
+
+<div id="mouse" class="panel"></div>
+<div id="screen" class="panel"></div>
+<div id="keys" class="panel"></div>
+<div id="win" class="panel"></div>
+<div id="media" class="panel"><div id="mgrid" class="grid g3"></div></div>
+<div id="clip" class="panel">
+  <textarea id="cliptext" placeholder="Type or paste text here, or tap Get from PC."></textarea>
+  <div class="btns">
+    <button class="k" id="send">Send to PC</button>
+    <button class="k" id="get">Get from PC</button>
+    <button class="k" id="copy">Copy to phone</button>
+  </div>
+  <div id="clipstatus"></div>
+</div>
+
+<dialog id="dlg">
+  <h2 id="dtitle"></h2>
+  <p id="dtext"></p>
+  <input id="dinput" inputmode="numeric" autocomplete="one-time-code" maxlength="60" aria-label="Pairing code">
+  <div class="btns"><button class="k" id="dcancel">Cancel</button><button class="k" id="dok">OK</button></div>
+</dialog>
+
+<dialog id="looks" aria-label="Themes" autofocus></dialog>
+
+<div id="tabs">
+  <button class="tab active" data-p="mouse"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v3"/></svg>Mouse</button>
+  <button class="tab" data-p="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>Screen</button>
+  <button class="tab" data-p="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>Keyboard</button>
+  <button class="tab" data-p="win"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>Shortcuts</button>
+  <button class="tab" data-p="media"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></svg>Media</button>
+  <button class="tab" data-p="clip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h6"/></svg>Clipboard</button>
+</div>
+
+<script>
+// ---------- small helpers ----------
+const $ = (id) => document.getElementById(id);
+function load(key) { try { return localStorage.getItem("pcr_" + key) || ""; } catch (e) { return ""; } }
+function save(key, value) { try { localStorage.setItem("pcr_" + key, value); } catch (e) {} }
+
+// One dialog for every question and message. Resolves to true, false, or the text that was typed.
+let closeDialog = null;
+function dialog(title, text, { ok = "OK", cancel = "", danger = false, input = false } = {}) {
+  if (closeDialog) closeDialog(false);
+  $("dtitle").textContent = title;
+  $("dtext").textContent = text;
+  $("dtext").style.textAlign = text.includes("\n1. ") ? "left" : "";
+  $("dok").textContent = ok;
+  $("dok").hidden = !ok;
+  $("dok").classList.toggle("danger", danger);
+  $("dcancel").textContent = cancel;
+  $("dcancel").hidden = !cancel;
+  $("dinput").hidden = !input;
+  $("dinput").value = "";
+  return new Promise((resolve) => {
+    closeDialog = (answer) => { closeDialog = null; $("dlg").close(); resolve(answer); };
+    $("dok").onclick = () => closeDialog(input ? $("dinput").value : true);
+    $("dcancel").onclick = () => closeDialog(false);
+    $("dlg").oncancel = (e) => { e.preventDefault(); closeDialog(false); };
+    $("dinput").onkeydown = (e) => { if (e.key === "Enter") $("dok").click(); };
+    $("dlg").showModal();
+  });
+}
+
+// ---------- connection ----------
+let dragHeld = false;
+let ws = null, token = load("token"), authed = false;
+let retryTimer = null, startedAt = 0, lastHeard = 0, pingAt = 0;
+
+function setStatus(text, on) {
+  $("status").classList.toggle("on", !!on);
+  $("status").classList.toggle("off", !on);
+  $("stext").textContent = text;
+}
+function dropSocket() {
+  clearTimeout(retryTimer);
+  if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); }
+  ws = null;
+  authed = false;
+  pingAt = 0;
+  releaseSticky();
+  setHold(false);
+}
+function connect() {
+  dropSocket();
+  if (!token) { setStatus("Tap to pair"); return; }
+  setStatus("Connecting");
+  startedAt = Date.now();
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => ws.send(token);
+  ws.onmessage = (e) => { lastHeard = Date.now(); pingAt = 0; onMessage(JSON.parse(e.data)); };
+  ws.onclose = (e) => {
+    dropSocket();
+    if (e.code === 4001 && load("token") && load("token") !== token) { // another tab of this phone paired again
+      token = load("token");
+      connect();
+    } else if (e.code === 4001) { // the PC no longer knows this token, so trying again can't help
+      token = "";
+      save("token", "");
+      setStatus("Tap to pair");
+      pair("This phone needs to be paired again.\n");
+    } else if (e.code === 4029) {
+      setStatus("Too many tries, wait 5 minutes");
+      retryTimer = setTimeout(connect, 60000);
+    } else {
+      setStatus("Can't reach the PC");
+      retryTimer = setTimeout(connect, 1000);
+    }
+  };
+}
+function onMessage(m) {
+  if (m.type === "ok") { authed = true; setStatus("Connected", true); flushWaiting(); }
+  if (m.type === "clip") {
+    clipText.value = m.text;
+    setClipStatus(m.text ? "Got " + m.text.length + " characters from your PC" : "The PC clipboard has no text");
+  }
+  if (m.type === "clip_sent") setClipStatus("Sent. Paste it on your PC.");
+  if (m.type === "clip_error") setClipStatus("The PC clipboard is busy, try again", true);
+  if (m.type === "released") { releaseSticky(); setHold(false); }
+  if (m.type === "fg_info") onFgInfo(m.app);
+  if (m.type === "fg_result") dialog(m.ok ? "Done" : "Not closed", m.message);
+}
+// A connection can die without the phone noticing, for example after sleep. Ask the PC for a sign
+// of life when it has been quiet, and start over if nothing comes back.
+function ping() { pingAt = Date.now(); send({ type: "ping" }); }
+setInterval(() => {
+  if (document.hidden || !ws) return;
+  const now = Date.now();
+  if (!authed) { if (now - startedAt > 6000) connect(); }
+  else if (pingAt) { if (now - pingAt > 2500) connect(); }
+  else if (now - lastHeard > 4000) ping();
+}, 500);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !token) return;
+  if (authed) ping(); else connect();
+});
+
+// On the Home Screen the page opens like an app, without the browser's bars. An iPhone keeps that app apart from
+// Safari, also its token, so it has to be added before pairing and not after.
+const onHomeScreen = navigator.standalone === true || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+async function firstTime() {
+  if (isApple && !onHomeScreen) await dialog("Add it to your Home Screen",
+    "Then it opens like an app, and Safari's bars don't cover the buttons.\n\n1. Tap the Share button. If you don't see it, tap ••• first.\n2. Tap Add to Home Screen, then Add.\n3. Open PC Remote from your Home Screen and type the code there.",
+    { ok: "", cancel: "Use Safari instead" });
+  pair();
+}
+
+// Pairing: trade the 6 digit code shown on the PC for the token, so nobody copies the token by hand
+async function pairWith(code) {
+  let status = 0;
+  try {
+    const r = await fetch("/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, old: token || undefined }),
+    });
+    status = r.status;
+    if (r.ok) {
+      token = (await r.json()).token;
+      save("token", token);
+      connect();
+      dialog("You're paired", onHomeScreen ? "Open PC Remote from your Home Screen whenever you need it."
+        : isApple ? "To open PC Remote again later, tap the Share button, then Add to Favorites."
+        : "Open your browser's menu and select Add to Home screen. Then you can open PC Remote like an app.");
+      return;
+    }
+  } catch (e) {}
+  if (!status) await pair("Your PC did not answer. Check that both are on the same Wi-Fi.\n");
+  else if (status === 429) await dialog("Too many tries", "Wait 5 minutes, then select Pair a phone on your PC for a new code.");
+  else await pair("That code did not work. It may be old or already used.\n");
+}
+async function pair(problem) {
+  const typed = await dialog("Pair with your PC", (problem || "") + "Type the 6 digit code shown on your PC.\nNo code there? Open PC Remote on the PC and select Pair a phone.",
+    { ok: "Pair", cancel: "Cancel", input: true });
+  if (typed === false) return;
+  const code = typed.replace(/\s/g, "");
+  if (/^\d{6}$/.test(code)) await pairWith(code);
+  else await pair("The code has 6 digits.\n");
+}
+$("status").onclick = async () => {
+  if (!token) { pair(); return; }
+  if (await dialog(authed ? "Connected" : "Not connected", authed ? "This phone is connected to your PC." : "Check that the PC is on and that both are on the same Wi-Fi. This page keeps trying by itself.",
+    { ok: "Pair again", cancel: "Close" })) pair();
+};
+
+function send(obj) {
+  if (!authed || ws.readyState !== 1) return false;
+  ws.send(JSON.stringify(obj));
+  return true;
+}
+// Typing that happens during a short Wi-Fi drop waits here and is sent when the phone reconnects.
+// After 3 seconds it is all thrown away, so old letters never land in a window you opened later.
+let waiting = [];
+function sendTyping(obj) {
+  if (!send(obj) && token) waiting.push({ obj, at: Date.now() });
+}
+function flushWaiting() {
+  const list = waiting;
+  waiting = [];
+  if (list.length && Date.now() - list[0].at > 3000) resetTyping();
+  else list.forEach((w) => send(w.obj));
+}
+// Text goes out in pieces, because the PC accepts at most 5000 characters in one message
+function sendEdit(back, text) {
+  for (; back > 4000; back -= 4000) sendTyping({ type: "edit", back: 4000, text: "" });
+  const chars = Array.from(text);
+  do {
+    sendTyping({ type: "edit", back, text: chars.splice(0, 4000).join("") });
+    back = 0;
+  } while (chars.length);
+}
+
+// ---------- held keys ----------
+const held = {}, stickyBtns = {}, STICKY = { ctrl: "Ctrl", alt: "Alt", cmd: "Win" };
+const anyHeld = () => Object.keys(STICKY).some((k) => held[k]);
+function setSticky(key, on) {
+  held[key] = on;
+  stickyBtns[key].classList.toggle("held", on);
+  refreshHeld();
+}
+function releaseSticky() { Object.keys(STICKY).forEach((k) => { if (held[k]) setSticky(k, false); }); }
+// Something that is held changes what every tap does, so show it on every tab. Tap it to let go.
+function refreshHeld() {
+  const on = Object.keys(STICKY).filter((k) => held[k]).map((k) => STICKY[k]);
+  if (dragHeld) on.push("Drag");
+  $("heldpill").hidden = !on.length;
+  $("heldpill").textContent = on.join(" + ") + " on\u00a0\u00a0✕";
+}
+$("heldpill").onclick = () => {
+  Object.keys(STICKY).forEach((k) => { if (held[k]) send({ type: "up", key: k }); });
+  releaseSticky();
+  if (dragHeld) setHold(false);
+};
+
+// ---------- key buttons ----------
+function button(label, onPress, cls) {
+  const b = document.createElement("button");
+  b.className = "k " + (cls || "");
+  b.textContent = label;
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); onPress(); });
+  return b;
+}
+let repeatTimer = null, repeatInt = null;
+const stopRepeat = () => { clearTimeout(repeatTimer); clearInterval(repeatInt); };
+const startRepeat = (fn) => { stopRepeat(); repeatTimer = setTimeout(() => { repeatInt = setInterval(fn, 60); }, 400); };
+function repeatButton(label, onPress) {
+  const b = button(label, () => { onPress(); startRepeat(onPress); });
+  ["pointerup", "pointercancel"].forEach((ev) => b.addEventListener(ev, stopRepeat));
+  return b;
+}
+const REPEATS = ["left", "right", "up", "down", "backspace", "delete", "vol_up", "vol_down"];
+function makeKey(label, key) {
+  return (REPEATS.includes(key) ? repeatButton : button)(label, () => sendTyping({ type: "tap", key }));
+}
+function stickyKey(key) {
+  const flip = () => { if (send({ type: held[key] ? "up" : "down", key })) setSticky(key, !held[key]); };
+  if (key !== "cmd") return stickyBtns[key] = button(STICKY[key], flip);
+  // Win does something by itself, so a tap opens the Start menu. Press and hold it to keep it down,
+  // for combinations like Win and E.
+  let timer = null;
+  const b = button(STICKY[key], () => {
+    if (held[key]) { flip(); return; }
+    timer = setTimeout(() => { timer = null; flip(); }, 400);
+  });
+  b.addEventListener("pointerup", () => {
+    if (timer) { clearTimeout(timer); timer = null; send({ type: "tap", key }); }
+  });
+  b.addEventListener("pointercancel", () => { clearTimeout(timer); timer = null; });
+  b.setAttribute("aria-label", "Windows key. Press and hold to keep it down.");
+  return stickyBtns[key] = b;
+}
+
+// ---------- keyboard tab ----------
+const keysPanel = $("keys");
+const kbd = document.createElement("div");
+kbd.id = "kbd";
+const bar = document.createElement("div");
+bar.id = "kbbar";
+[["Esc", "esc"], ["Tab", "tab"]].forEach(([l, k]) => bar.append(makeKey(l, k)));
+Object.keys(STICKY).forEach((k) => bar.append(stickyKey(k)));
+[["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]].forEach(([l, k]) => bar.append(makeKey(l, k)));
+// ---------- phone keyboard mode: a text box that uses the built-in iPhone keyboard ----------
+const modesw = document.createElement("div");
+modesw.id = "modesw";
+const modeBtns = {};
+[["type", "Type"], ["num", "Numpad"], ["fn", "F1–F12"]].forEach(([id, label]) => {
+  modeBtns[id] = button(label, () => setMode(id));
+  modesw.append(modeBtns[id]);
+});
+
+const typebox = document.createElement("div");
+typebox.id = "typebox";
+const tbox = document.createElement("textarea");
+tbox.id = "tbox";
+tbox.setAttribute("autocapitalize", "sentences");
+tbox.setAttribute("autocorrect", "on");
+tbox.spellcheck = true;
+const trow = document.createElement("div");
+trow.id = "trow";
+const tclear = document.createElement("button");
+tclear.id = "tclear";
+tclear.textContent = "✕";
+tclear.setAttribute("aria-label", "Empty this box, the PC keeps its text");
+typebox.append(tbox, tclear, trow);
+const np = document.createElement("div"), fgrid = document.createElement("div");
+np.id = "np"; np.className = "grid g4";
+fgrid.id = "fgrid"; fgrid.className = "grid g4";
+
+let liveOn = load("live") !== "0", prevText = "", composing = false;
+let kbMode = ["num", "fn"].includes(load("kbmode")) ? load("kbmode") : "type";
+
+function resetTyping() { tbox.value = ""; prevText = ""; }
+
+// Live mode: send only what changed since the last input, so autocorrect and edits stay in sync
+function applyLive() {
+  const a = Array.from(prevText), b = Array.from(tbox.value);
+  let p = 0;
+  const max = Math.min(a.length, b.length);
+  while (p < max && a[p] === b[p]) p++;
+  const back = a.length - p, add = b.slice(p).join("");
+  if (anyHeld()) { // Ctrl, Alt or Win is on, so this is a shortcut like Ctrl+C and not text
+    if (!add && back) send({ type: "tap", key: "backspace" });
+    Array.from(add).forEach((c) => send({ type: "tap", key: c.toLowerCase() }));
+    resetTyping();
+    return;
+  }
+  if (back || add) sendEdit(back, add);
+  prevText = tbox.value;
+}
+tbox.addEventListener("compositionstart", () => { composing = true; });
+tbox.addEventListener("compositionend", () => { composing = false; if (liveOn) applyLive(); });
+tbox.addEventListener("input", () => {
+  if (!liveOn || composing) return;
+  applyLive();
+  tbox.scrollTop = tbox.scrollHeight;
+  if (tbox.value.endsWith("\n")) resetTyping(); // Return was pressed on the PC too, so start a new line here
+});
+// An empty box has nothing to delete, so the PC gets the backspace
+tbox.addEventListener("keydown", (e) => {
+  if (e.key === "Backspace" && !tbox.value) sendTyping({ type: "tap", key: "backspace" });
+});
+
+// These also change the box, so the box and the PC never disagree about what was typed
+const liveBtn = button("", () => {
+  liveOn = !liveOn;
+  prevText = tbox.value = "";
+  refreshTyping();
+  save("live", liveOn ? "1" : "0");
+});
+const eraseBtn = repeatButton("⌫", () => {
+  if (liveOn && tbox.value) { tbox.value = Array.from(tbox.value).slice(0, -1).join(""); applyLive(); }
+  else sendTyping({ type: "tap", key: "backspace" });
+});
+eraseBtn.setAttribute("aria-label", "Backspace");
+const enterBtn = button("Enter", () => { sendTyping({ type: "tap", key: "enter" }); if (liveOn) resetTyping(); });
+const tsend = button("Send", () => {
+  if (!tbox.value) return;
+  if (!authed) { dialog("Not connected", "Your text is still in the box. Try again when the top of the page says Connected."); return; }
+  sendEdit(0, tbox.value);
+  resetTyping();
+});
+tsend.id = "tsend";
+const doneBtn = button("Done", () => tbox.blur());
+doneBtn.id = "tdone";
+trow.append(liveBtn, eraseBtn, enterBtn, tsend, doneBtn);
+tclear.addEventListener("pointerdown", (e) => { e.preventDefault(); resetTyping(); });
+
+function refreshTyping() {
+  liveBtn.classList.toggle("on", liveOn);
+  liveBtn.textContent = liveOn ? "Live: on" : "Live: off";
+  tsend.style.display = liveOn ? "none" : "";
+  tbox.placeholder = liveOn ? "Type here. It appears on your PC." : "Tap here and type, then tap Send.";
+}
+function setMode(id) {
+  kbMode = id;
+  typebox.style.display = id === "type" ? "flex" : "none";
+  np.style.display = id === "num" ? "" : "none";
+  fgrid.style.display = id === "fn" ? "" : "none";
+  bar.style.display = id === "num" ? "none" : "";
+  Object.keys(modeBtns).forEach((k) => modeBtns[k].classList.toggle("on", k === id));
+  if (id !== "type") tbox.blur();
+  save("kbmode", id);
+}
+
+// In live mode the box mirrors what you just typed, so start fresh whenever you do something else,
+// like clicking somewhere with the touchpad, so edits never land in the wrong place on the PC
+document.addEventListener("pointerdown", (e) => {
+  if (liveOn && kbMode === "type" && !e.target.closest("#typebox")) resetTyping();
+}, true);
+// Keep the phone keyboard open while tapping our own buttons (they all react on pointerdown)
+document.addEventListener("touchstart", (e) => {
+  if (e.target.closest && e.target.closest("#kbbar .k, #trow .k, #tclear")) e.preventDefault();
+}, { capture: true, passive: false });
+
+kbd.append(modesw, typebox, bar, np, fgrid);
+refreshTyping();
+setMode(kbMode);
+keysPanel.append(kbd);
+
+// F keys
+for (let i = 1; i <= 12; i++) fgrid.append(makeKey("F" + i, "f" + i));
+
+// numpad
+[
+  ["NumLk", "num_lock"], ["/", "np_div"], ["*", "np_mul"], ["-", "np_sub"],
+  ["7", "np7"], ["8", "np8"], ["9", "np9"], ["+", "np_add"],
+  ["4", "np4"], ["5", "np5"], ["6", "np6"], ["⌫", "backspace"],
+  ["1", "np1"], ["2", "np2"], ["3", "np3"], ["Enter", "enter"],
+  ["0", "np0"], [".", "np_dot"], ["Del", "delete"],
+].forEach(([l, k]) => {
+  const b = makeKey(l, k);
+  if (k === "np0") b.style.gridColumn = "span 2";
+  np.append(b);
+});
+
+// volume and media
+const mgrid = $("mgrid");
+const svg = (d) => '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
+const SPK = "M3 9v6h4l5 4V5L7 9z";
+[["Quieter", "vol_down", SPK + "M15 11h6v2h-6z"], ["Mute", "mute", SPK + "M15 9.400 16.400 8 22 13.600 20.600 15zM20.600 8 22 9.400 16.400 15 15 13.600z"], ["Louder", "vol_up", SPK + "M15 11h2.500V8.500h2V11H22v2h-2.500v2.500h-2V13H15z"],
+ ["Previous", "media_prev", "M5 5h2.500v14H5zM19 5v14L8.500 12z"], ["Play / pause", "media_play", "M3 5v14l9-7zM14 5h2.500v14H14zM18.500 5H21v14h-2.500z"], ["Next", "media_next", "M16.500 5H19v14h-2.500zM5 5v14l10.500-7z"]]
+  .forEach(([l, k, d]) => { const b = makeKey(l, k); b.innerHTML = svg(d) + "<br>" + l; mgrid.append(b); });
+
+// ---------- mouse ----------
+let SENS = 1.8;
+if (load("sens") >= 0.5 && load("sens") <= 8) SENS = parseFloat(load("sens"));
+
+const holdBtn = button("Drag", () => setHold(!dragHeld));
+holdBtn.setAttribute("aria-label", "Drag lock: holds the left button until you tap again");
+function setHold(on) {
+  if (on === dragHeld || (on && !authed)) return;
+  dragHeld = on;
+  holdBtn.classList.toggle("held", on);
+  send({ type: on ? "mouse_down" : "mouse_up", button: "left" });
+  refreshHeld();
+}
+function click(button) {
+  if (dragHeld && button === "left") setHold(false); // a click while dragging means: drop it here
+  else send({ type: "mouse_click", button });
+}
+
+const mouseArea = $("mousearea");
+function mountMouse() {
+  const pad = document.createElement("div");
+  pad.className = "pad";
+  pad.innerHTML = '<span class="long">Slide to move. Tap to click.<br>Two fingers: slide to scroll, tap to right click.<br>Press and hold, then slide, to drag.</span><span class="short">Touchpad</span><i class="rail"></i>';
+  const row = document.createElement("div");
+  row.className = "mbtns mouseonly";
+  [["Left", "left"], ["Middle", "middle"], ["Right", "right"]].forEach(([label, which]) => row.append(button(label, () => click(which))));
+  row.append(holdBtn);
+  const sr = document.createElement("div");
+  sr.className = "speedrow mouseonly";
+  sr.innerHTML = '<span>Pointer speed</span><input type="range" min="0.5" max="8" step="0.1" aria-label="Pointer speed"><span class="sv"></span>';
+  const inp = sr.querySelector("input"), sv = sr.querySelector(".sv");
+  inp.value = SENS;
+  sv.textContent = SENS.toFixed(1) + "x";
+  inp.addEventListener("input", () => {
+    SENS = parseFloat(inp.value);
+    sv.textContent = SENS.toFixed(1) + "x";
+    save("sens", String(SENS));
+  });
+  mouseArea.append(pad, row, sr);
+
+  // Every event looks at all fingers on the pad again, by position and not by which element they hit.
+  // So it doesn't matter if one lands on the help text, or if the phone forgets to report one.
+  const RAIL = 40; // a finger that starts this close to the right edge scrolls
+  let fingers = new Map(); // id -> { x, y, at }, at is when it last moved
+  let active = [], last = null, most = 0, travel = 0, startT = 0, rail = false;
+  let holdTimer = null, dragging = false, restX = 0, restY = 0;
+  let scrollPx = 0, speed = 0, scrolledAt = 0, glide = 0, frame = 0;
+
+  const endDrag = () => {
+    clearTimeout(holdTimer);
+    if (dragging) {
+      dragging = false;
+      pad.classList.remove("dragging");
+      send({ type: "mouse_up", button: "left" });
+    }
+  };
+  // Scrolling is sent once per screen frame, in parts of a wheel step, so it looks smooth on the PC
+  const sendScroll = () => {
+    frame = 0;
+    const steps = Math.trunc(scrollPx / 24 * 120) / 120;
+    if (!steps) return true;
+    scrollPx -= steps * 24;
+    return send({ type: "mouse_scroll", dy: steps });
+  };
+  const scrollBy = (dy) => {
+    const now = performance.now(), dt = Math.max(1, now - scrolledAt);
+    speed = dt > 100 ? 0 : speed * .7 + dy / dt * .3;
+    scrolledAt = now;
+    scrollPx += dy;
+    if (!frame) frame = requestAnimationFrame(sendScroll);
+  };
+  const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
+  // After a quick flick the page keeps rolling and slows down, like on a phone
+  const startGlide = () => {
+    if (Math.abs(speed) < .25 || performance.now() - scrolledAt > 100) return;
+    let before = performance.now();
+    const roll = (now) => {
+      const dt = Math.min(50, now - before);
+      before = now;
+      speed *= Math.pow(.996, dt);
+      scrollPx += speed * dt;
+      glide = sendScroll() && Math.abs(speed) > .03 ? requestAnimationFrame(roll) : 0;
+    };
+    glide = requestAnimationFrame(roll);
+  };
+
+  const look = (e) => {
+    const now = performance.now(), seen = new Map();
+    for (const t of e.touches) {
+      if (!pad.contains(t.target)) continue;
+      const old = fingers.get(t.identifier);
+      const moved = !old || Math.abs(t.clientX - old.x) + Math.abs(t.clientY - old.y) > .5;
+      seen.set(t.identifier, { x: t.clientX, y: t.clientY, at: moved ? now : old.at });
+    }
+    fingers = seen;
+    // A finger that rests while another one moves is a thumb, or one the phone never saw lift
+    const newest = Math.max(...[...seen.values()].map((f) => f.at));
+    return [...seen].filter(([, f]) => newest - f.at < 1500);
+  };
+  const center = (list) => ({
+    x: list.reduce((s, [, f]) => s + f.x, 0) / list.length,
+    y: list.reduce((s, [, f]) => s + f.y, 0) / list.length,
+  });
+  const begin = (list) => {
+    endDrag();
+    most = travel = restX = restY = scrollPx = speed = 0;
+    startT = Date.now();
+    const box = pad.getBoundingClientRect();
+    rail = list.length === 1 && list[0][1].x > box.right - RAIL;
+    // Press and hold for half a second without moving to start a drag
+    if (!rail) holdTimer = setTimeout(() => {
+      if (travel < 10 && most === 1 && !dragHeld && active.length === 1) {
+        dragging = true;
+        pad.classList.add("dragging");
+        send({ type: "mouse_down", button: "left" });
+      }
+    }, 500);
+  };
+  const finish = () => {
+    clearTimeout(holdTimer);
+    pad.classList.remove("scrolling");
+    if (dragging) endDrag();
+    else if (travel < 10 && Date.now() - startT < 350) click(most >= 2 ? "right" : "left");
+    else if (most >= 2 || rail) startGlide();
+  };
+  const onTouch = (e) => {
+    e.preventDefault();
+    if (e.type === "touchstart") stopGlide();
+    const list = look(e), ids = list.map(([id]) => id);
+    if (ids.length !== active.length || ids.some((id) => !active.includes(id))) {
+      // Fingers came or went. Start from where they are now, so the pointer never jumps.
+      const goesOn = ids.some((id) => active.includes(id));
+      active = ids;
+      if (!ids.length) { finish(); return; }
+      if (!goesOn) begin(list);
+      most = Math.max(most, ids.length);
+      if (most > 1 && !dragging) clearTimeout(holdTimer);
+      last = center(list);
+      return;
+    }
+    if (!ids.length) return;
+    const c = center(list), dx = c.x - last.x, dy = c.y - last.y;
+    last = c;
+    travel += Math.abs(dx) + Math.abs(dy);
+    if (dragging || (most === 1 && !rail)) {
+      restX += dx * SENS; restY += dy * SENS;
+      const mx = Math.trunc(restX), my = Math.trunc(restY);
+      restX -= mx; restY -= my;
+      if (mx || my) send({ type: "mouse_move", dx: mx, dy: my });
+    } else if (ids.length > 1 || rail) { // the last finger of a scroll does nothing
+      pad.classList.add("scrolling");
+      scrollBy(dy);
+    }
+  };
+  ["touchstart", "touchmove", "touchend"].forEach((ev) => pad.addEventListener(ev, onTouch, { passive: false }));
+  const forget = () => {
+    fingers = new Map();
+    active = [];
+    stopGlide();
+    endDrag();
+    pad.classList.remove("scrolling");
+  };
+  pad.addEventListener("touchcancel", forget);
+  document.addEventListener("visibilitychange", forget);
+}
+// Windows shortcuts: hold the modifiers, tap the last key, release in reverse.
+// A modifier that is already held on the keyboard tab stays held.
+function combo(keys) {
+  const mods = keys.slice(0, -1).filter((k) => !held[k]), last = keys[keys.length - 1];
+  mods.forEach((k) => send({ type: "down", key: k }));
+  send({ type: "tap", key: last });
+  mods.slice().reverse().forEach((k) => send({ type: "up", key: k }));
+}
+const winPanel = $("win");
+let wgrid;
+[
+  ["Edit", "g4", [["Copy", ["ctrl", "c"]], ["Paste", ["ctrl", "v"]], ["Undo", ["ctrl", "z"]], ["Select all", ["ctrl", "a"]]]],
+  ["Switch", "g3", [["Last app", ["alt", "tab"]], ["All windows", ["cmd", "tab"]], ["Desktop", ["cmd", "d"]]]],
+  ["Move this window", "g3", [["Left half", ["cmd", "left"]], ["Fill screen", ["cmd", "up"]], ["Right half", ["cmd", "right"]],
+    ["Left monitor", ["cmd", "shift", "left"]], ["Minimize", ["cmd", "down"]], ["Right monitor", ["cmd", "shift", "right"]]]],
+  ["Close this window", "g2", [["Close window", ["alt", "f4"]]]],
+].forEach(([title, cols, items]) => {
+  const l = document.createElement("div");
+  l.className = "lbl";
+  l.textContent = title;
+  wgrid = document.createElement("div");
+  wgrid.className = "grid " + cols;
+  items.forEach(([label, keys]) => wgrid.append(button(label, () => combo(keys))));
+  winPanel.append(l, wgrid);
+});
+// Force close the app that has focus on the PC (asks for confirmation and refuses admin or system apps)
+const notConnected = () => dialog("Not connected", "Try again when the top of the page says Connected.");
+wgrid.append(button("Force close app", () => { if (!send({ type: "fg_info" })) notConnected(); }, "danger"));
+
+async function onFgInfo(app) {
+  if (!app) { dialog("Nothing to close", "No window is in focus on the PC."); return; }
+  if (!app.allowed) { dialog("Can't close " + app.name, app.reason); return; }
+  const status = app.hung ? "Windows says it is not responding." : "Windows says it is still responding.";
+  if (await dialog("Force close " + app.name + "?", (app.title ? app.title + "\n" : "") + status + "\nUnsaved work in it will be lost.",
+    { ok: "Force close", cancel: "Cancel", danger: true })) send({ type: "fg_kill", pid: app.pid });
+}
+
+// One touchpad, always in the same place, on every tab
+mountMouse();
+
+// ---------- power ----------
+const pwr = $("pwr");
+const powerbar = $("powerbar");
+pwr.addEventListener("click", () => {
+  powerbar.classList.toggle("open");
+  pwr.classList.toggle("open");
+});
+const POWER_ASK = { sleep: "Put the PC to sleep?", restart: "Restart the PC?", shutdown: "Shut down the PC?" };
+powerbar.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+  const action = b.dataset.a;
+  if (!(await dialog(POWER_ASK[action], action === "sleep" ? "You need to wake it at the PC." : "Unsaved work on the PC may be lost.",
+    { ok: b.textContent, cancel: "Cancel", danger: true }))) return;
+  if (!send({ type: "power", action })) { notConnected(); return; }
+  powerbar.classList.remove("open");
+  pwr.classList.remove("open");
+}));
+
+// ---------- clipboard ----------
+const clipText = $("cliptext");
+function setClipStatus(msg, bad) {
+  const s = $("clipstatus");
+  s.textContent = msg;
+  s.classList.toggle("bad", !!bad);
+}
+// Closing the phone keyboard moves these buttons, and a tap that is halfway would miss. So the text box keeps
+// the focus until the button did its work.
+document.querySelector("#clip .btns").addEventListener("mousedown", (e) => e.preventDefault());
+document.querySelector("#clip .btns").addEventListener("click", () => clipText.blur());
+$("send").onclick = () => {
+  if (!clipText.value) setClipStatus("Type or paste some text first", true);
+  else if (clipText.value.length > 100000) setClipStatus("That is too long. The limit is 100,000 characters.", true);
+  else if (!send({ type: "clip_set", text: clipText.value })) setClipStatus("Not connected", true);
+};
+$("get").onclick = () => {
+  if (!send({ type: "clip_get" })) setClipStatus("Not connected", true);
+};
+$("copy").onclick = () => {
+  clipText.focus();
+  clipText.select();
+  clipText.setSelectionRange(0, 999999);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  setClipStatus(ok ? "Copied to this phone" : "Copy failed. Press and hold the text to copy it.", !ok);
+};
+
+// ---------- tabs ----------
+function openTab(id) {
+  document.querySelectorAll(".tab, .panel").forEach((x) => x.classList.remove("active"));
+  document.querySelector('.tab[data-p="' + id + '"]')?.classList.add("active");
+  $(id).classList.add("active");
+  document.body.dataset.tab = id;
+  save("tab", id);
+  if (window.screenTab) screenTab(id === "screen");
+}
+document.querySelectorAll(".tab").forEach((t) => {
+  t.onclick = () => {
+    openTab(t.dataset.p);
+    // Straight to typing. An iPhone only opens its keyboard from inside a tap, like here.
+    if (t.dataset.p === "keys" && kbMode === "type") tbox.focus();
+  };
+});
+openTab(document.querySelector('.tab[data-p="' + load("tab") + '"]') ? load("tab") : "mouse");
+
+// When the iPhone keyboard opens it covers the bottom of the page without resizing it.
+// Fit the page into the part you can still see, so no button hides behind the keyboard.
+[tbox, clipText].forEach((el) => {
+  el.addEventListener("focus", () => document.body.classList.add("typing"));
+  el.addEventListener("blur", () => document.body.classList.remove("typing"));
+});
+if (window.visualViewport) {
+  const fit = () => {
+    const open = document.body.classList.contains("typing");
+    document.body.style.height = open ? visualViewport.height + "px" : "";
+    document.body.style.top = open ? visualViewport.offsetTop + "px" : "";
+  };
+  ["resize", "scroll"].forEach((ev) => visualViewport.addEventListener(ev, fit));
+  [tbox, clipText].forEach((el) => { el.addEventListener("focus", fit); el.addEventListener("blur", fit); });
+}
+
+// iPhones zoom the page with two fingers even when it asks them not to
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+
+// The colored part of every slider ends at its knob
+const fill = (i) => i.style.setProperty("--fill", (i.value - i.min) / (i.max - i.min) * 100 + "%");
+document.addEventListener("input", (e) => { if (e.target.type === "range") fill(e.target); }, true);
+document.querySelectorAll("input[type=range]").forEach(fill);
+
+// ---------- start ----------
+connect();
+if (!token) firstTime();
+</script>
+<script src="/screen.js"></script>
+</body>
+</html>
