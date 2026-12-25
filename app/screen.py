@@ -119,6 +119,7 @@ if sys.platform == "win32":
     declare(user32, "SetTimer", H, H, H, U, P)
     declare(user32, "BeginPaint", H, H, P)
     declare(user32, "EndPaint", B, H, P)
+    declare(user32, "InvalidateRect", B, H, P, B)
     declare(user32, "DrawTextW", I, H, wintypes.LPCWSTR, I, P, U)
     declare(user32, "FillRect", I, H, P, H)
     declare(user32, "LoadCursorW", H, H, H)
@@ -179,15 +180,20 @@ class Screen:
             user32.EnumDisplayMonitors(None, None, MONITORPROC(one), 0)
         return [m[1:] for m in sorted(found)]
 
+    def locked(self):
+        """True on the lock screen and UAC prompts, which Windows keeps for itself."""
+        desk = user32.OpenInputDesktop(0, False, 1)
+        if desk:
+            user32.CloseDesktop(desk)
+        return not desk
+
     def grab(self, monitor, longest):
         """One picture with the mouse pointer: (BGRX bytes, width, height). Raises OSError when Windows says no."""
         left, top, mw, mh = monitor
         w, h = picture_size(mw, mh, longest)
         with real_pixels():
-            desk = user32.OpenInputDesktop(0, False, 1)  # fails on the lock screen and UAC prompts
-            if not desk:
+            if self.locked():
                 raise OSError("the desktop is locked")
-            user32.CloseDesktop(desk)
             screen = memory = bitmap = old = None
             try:
                 screen = user32.GetDC(None)
@@ -270,7 +276,7 @@ def encode(raw, width, height, quality):
 
 
 # ---- the sign on the PC ----
-SIGN_TEXT = "Your phone can see this screen"
+SIGN_TEXT, SIGN_SOUND = "Your phone can see this screen", "Your phone sees and hears this PC"
 signs = {}  # window -> Sign
 
 
@@ -355,7 +361,7 @@ class Sign:
         user32.RegisterClassW(ctypes.byref(cls))  # fails harmlessly the second time
         self.k = user32.GetDpiForSystem() / 96
         px = lambda n: round(n * self.k)
-        w, h = px(350), px(48)
+        w, h = px(376), px(48)
         x, y = self.corner()
         self.button = wintypes.RECT(w - px(78), px(8), w - px(8), h - px(8))
         # on top, not in the taskbar, never active
@@ -376,13 +382,18 @@ class Sign:
         """Where the sign goes: bottom right on the main monitor, above the taskbar."""
         area = wintypes.RECT()
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)
-        return area.right - round(366 * self.k), area.bottom - round(64 * self.k)
+        return area.right - round(392 * self.k), area.bottom - round(64 * self.k)
 
     def place(self):
         x, y = self.corner()
         user32.SetWindowPos(self.hwnd, -1, x, y, 0, 0, 0x11)
         # A sign that is on no monitor for a few seconds is a sign nobody can see
         self.lost = 0 if user32.MonitorFromWindow(self.hwnd, 0) else self.lost + 1
+
+    def refresh(self):
+        """Draw the words again. They change when a phone starts or stops listening."""
+        if self.hwnd:
+            user32.InvalidateRect(self.hwnd, None, False)
 
     def paint(self):
         px = lambda n: round(n * self.k)
@@ -392,7 +403,7 @@ class Sign:
         back, red = gdi32.CreateSolidBrush(rgb(28, 28, 30)), gdi32.CreateSolidBrush(rgb(196, 48, 43))
         pen = gdi32.CreatePen(0, 1, rgb(196, 48, 43))
         font = gdi32.CreateFontW(-px(15), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
-        all_of_it = wintypes.RECT(0, 0, px(350), px(48))
+        all_of_it = wintypes.RECT(0, 0, px(376), px(48))
         user32.FillRect(dc, ctypes.byref(all_of_it), back)
         r = self.button
         old = [gdi32.SelectObject(dc, x) for x in (red, pen, font)]
@@ -400,7 +411,7 @@ class Sign:
         gdi32.SetBkMode(dc, 1)
         gdi32.SetTextColor(dc, rgb(255, 255, 255))
         words = wintypes.RECT(px(14), 0, r.left - px(6), px(48))
-        user32.DrawTextW(dc, SIGN_TEXT, -1, ctypes.byref(words), 0x24)  # one line, in the middle
+        user32.DrawTextW(dc, SIGN_SOUND if listeners else SIGN_TEXT, -1, ctypes.byref(words), 0x24)  # one line, in the middle
         user32.DrawTextW(dc, "Stop", -1, ctypes.byref(r), 0x25)
         for x in old:
             gdi32.SelectObject(dc, x)
@@ -409,7 +420,8 @@ class Sign:
         user32.EndPaint(self.hwnd, ctypes.byref(ps))
 
 
-viewers = 0
+viewers = 0    # connections that see or hear this PC
+listeners = 0  # how many of them hear it
 sign = None
 making_sign = asyncio.Lock()
 
@@ -424,9 +436,9 @@ def stop_button():
     print("[screen] stopped on the PC", flush=True)
 
 
-async def start_watching():
+async def start_watching(sound=False):
     """One sign for all viewers. False if it can't be shown, and then nothing is sent."""
-    global viewers, sign
+    global viewers, listeners, sign
     async with making_sign:
         if viewers == 0 or not sign.alive():
             new = Sign(stop_button)
@@ -440,12 +452,16 @@ async def start_watching():
                 return False
             sign = new
         viewers += 1
+        listeners += sound
+        sign.refresh()
         return True
 
 
-def stop_watching():
-    global viewers
+def stop_watching(sound=False):
+    global viewers, listeners
     viewers -= 1
+    listeners -= sound
+    sign.refresh()
     if viewers == 0:
         sign.hide()
 

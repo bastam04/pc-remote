@@ -28,6 +28,8 @@ The [threat model](Threat-model.md) lists who could attack it, what stops them, 
 - It is off until you turn on **Show my screen on my phone** in the PC Remote window or in the menu of the icon next to the clock. No message from a phone changes that switch.
 - While a phone is watching, a small sign stays on top of the PC screen with a **Stop** button. Stop ends the view and turns the switch off. If the sign can't be shown, no picture is sent.
 - The pictures go over their own WebSocket (`/screen`) with the same token, lockout and Host and Origin checks. They are JPEG, and PC Remote does not save them.
+- The sound works the same way, over a third WebSocket (`/sound`), with the same checks, switch and Stop button. It only starts after someone taps **Sound** on the phone, and then the sign says "Your phone sees and hears this PC".
+- It is what the speakers play, taken from Windows (WASAPI loopback) and sent as plain 16 bit sound inside the encrypted connection. The microphone is never used, nothing is saved, and nothing is sent while the PC is locked.
 - The PC sends at most two pictures ahead of the phone's answer, skips pictures that did not change, and makes them smaller on a slow connection.
 - A tap on the picture puts the pointer at that spot. This only works while the switch is on.
 
@@ -78,6 +80,7 @@ On Windows, Python can stop listening for good after a burst of reset connection
 | `app/serve.py` | Runs both ports |
 | `app/server.py` | Login, pairing and input |
 | `app/screen.py`, `app/screen.js` | The screen view, on the PC and on the phone |
+| `app/sound.py` | The PC's sound for the phone |
 | `app/certmaker.py` | The CA and the certificate |
 | `app/pair.py` | Pairing codes |
 | `app/phones.py` | The paired phones and their tokens |

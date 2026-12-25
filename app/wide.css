@@ -54,7 +54,7 @@ body[data-tab=mouse] .speedrow { display: grid; grid-template: auto 40px / 1fr a
 body[data-tab=screen] #mousearea { display: none; }
 #screen #scstage { height: auto !important; min-width: 0; }
 #screen #sctools { flex-direction: column; width: 76px; }
-#screen #scmenu { display: block; }
+#screen :is(#scmenu, #scfull) { display: block; }
 #screen #sctools .k { flex: 0 1 60px; min-height: 40px; font-size: 13px; }
 body[data-tab=screen]:not(.menu) { grid-template-columns: 0 minmax(0, 1fr) 0 0; gap: 0; }
 body[data-tab=screen]:not(.menu) :is(#tabs, #powerbar) { display: none; }
@@ -62,6 +62,25 @@ body[data-tab=screen]:not(.menu) :is(#tabs, #powerbar) { display: none; }
 body[data-tab=screen]:not(.menu) #top { display: none; }
 body[data-tab=screen]:not(.menu):has(#heldpill:not([hidden])) { grid-template-columns: 0 minmax(0, 1fr) 0 60px; gap: 0 4px; }
 body[data-tab=screen]:not(.menu):has(#heldpill:not([hidden])) #top { display: flex; }
+
+/* Full screen: nothing but the picture. The button to leave is in the corner, beside a video on most phones */
+#screen.active { position: relative; }
+body.full[data-tab=screen] { padding: 0; }
+body.full #screen { gap: 0; }
+body.full #screen #scstage { border-radius: 0; background: #000; }
+body.full #screen #sctools { display: none; }
+body.full #screen #scleave { display: grid; place-items: center; position: absolute; top: 12px; right: 14px; width: 48px; height: 48px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .45); border-radius: 50%; background: rgba(28, 28, 30, .85); color: #fff; transition: opacity .3s; }
+/* The volume stands beside the picture, where a video leaves room. In full screen it is in the lower corner,
+   because the camera of an iPhone sits in the middle of that edge */
+#screen #scvol { width: 52px; height: 100%; max-height: 190px; align-self: center; border-radius: 26px; }
+#screen #scvol i { width: 100%; height: var(--at); }
+#screen #scvol svg { left: 13px; bottom: 16px; }
+body.full #screen #scvol { position: absolute; bottom: 12px; right: 12px; height: max(100px, 50% - 96px); }
+html[data-theme=terminal] body.full[data-tab=screen]::after { display: none; }
+body.full #screen.faint :is(#scleave, #scvol) { opacity: .35; }
+body.typing #screen #scvol { display: none; }
+#scleave svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The phone's keyboard covers more than half of the height, so only two rows and a small touchpad stay */
 body.typing { padding-top: 6px; padding-bottom: 6px; grid-template-columns: 0 minmax(0, 1fr) 132px 0; gap: 6px 0; }

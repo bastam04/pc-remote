@@ -34,6 +34,7 @@ MOUSE_BUTTONS = {"left": Button.left, "right": Button.right, "middle": Button.mi
 from paths import DATA, RES
 import phones
 import screen
+import sound
 
 PC_KEY = DATA / "token.txt"  # lets the window on this PC talk to the server. It is no use from anywhere else.
 
@@ -278,7 +279,7 @@ async def clip_try(sock, fn, *args):
 
 
 async def login(sock):
-    """The same checks for both WebSockets. Returns the phone, or None after closing."""
+    """The same checks for every WebSocket. Returns the phone, or None after closing."""
     ip = sock.client.host if sock.client else "unknown"
     if waiting.get(ip, 0) >= MAX_WAITING:
         await sock.close(code=1008)
@@ -349,6 +350,17 @@ async def screen_socket(sock: WebSocket):
     if phone is not None:
         try:
             await screen.view(sock, phone["name"], lambda: sock in LOGGED_IN)
+        finally:
+            LOGGED_IN.pop(sock, None)
+
+
+@app.websocket("/sound")
+async def sound_socket(sock: WebSocket):
+    """The PC's sound, for a phone that shows the screen."""
+    phone = await login(sock)
+    if phone is not None:
+        try:
+            await sound.hear(sock, phone["name"], lambda: sock in LOGGED_IN)
         finally:
             LOGGED_IN.pop(sock, None)
 

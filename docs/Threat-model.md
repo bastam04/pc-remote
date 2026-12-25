@@ -1,6 +1,6 @@
 # Threat model
 
-What I protect: control of the keyboard and mouse, the clipboard, and the picture of the screen. Whoever gets those can do anything the user can do.
+What I protect: control of the keyboard and mouse, the clipboard, and the picture and sound of the PC. Whoever gets those can do anything the user can do.
 
 What I trust: Windows, the user's own account on the PC, and phones the user paired.
 

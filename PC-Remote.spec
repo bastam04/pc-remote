@@ -12,7 +12,7 @@ a = Analysis(
     pathex=["app"],
     datas=[("app/index.html", "."), ("app/setup.html", "."),
            ("app/themes.js", "."), ("app/effects.js", "."), ("app/glass.js", "."), ("app/icon.png", "."), ("app/theme-details.css", "."), ("app/screen.js", "."), ("app/wide.css", ".")],
-    hiddenimports=["server", "serve", "tray", "pair", "setup_pc", "one_window", "client", "certmaker", "paths", "phones", "screen", "updater", "pystray._win32",
+    hiddenimports=["server", "serve", "tray", "pair", "setup_pc", "one_window", "client", "certmaker", "paths", "phones", "screen", "sound", "updater", "pystray._win32",
                    "pynput.keyboard._win32", "pynput.mouse._win32", *collect_submodules("uvicorn"),
                    *collect_submodules("websockets")],
     excludes=["numpy", "pytest", "setuptools", "pip"],

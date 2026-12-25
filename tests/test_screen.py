@@ -1,4 +1,4 @@
-"""Tests for the screen view: who may watch, what gets sent and where a tap lands.
+"""Tests for the screen view and the sound: who may watch and listen, what gets sent and where a tap lands.
 
 A real server runs on a spare port with fake monitors, a fake sign and a fake keyboard and
 mouse, so nothing of your screen is read and your pointer never moves.
@@ -38,6 +38,10 @@ MONITORS = [(0, 0, 2560, 1440), (-1920, 120, 1920, 1080), (2560, -700, 1080, 192
 class FakeScreen:
     def __init__(self):
         self.screens, self.number, self.moving, self.broken, self.grabs = list(MONITORS), 0, False, False, 0
+        self.is_locked = False
+
+    def locked(self):
+        return self.is_locked
 
     def monitors(self):
         return list(self.screens)
@@ -69,6 +73,30 @@ class FakeSign:
     def hide(self):
         self.up = False
 
+    def refresh(self):
+        pass
+
+
+class FakeSpeakers:
+    """Plays the numbers 1, 2, 3 and so on, one for each piece, as long as it is told to."""
+    opened, closed, missing, breaks, silent = 0, 0, False, False, False
+
+    def __init__(self):
+        if FakeSpeakers.missing:
+            raise OSError("nothing to play on")
+        FakeSpeakers.opened += 1
+        self.number = 0
+
+    def read(self):
+        if FakeSpeakers.breaks:
+            FakeSpeakers.breaks = False
+            raise OSError("unplugged")
+        self.number += 1
+        return bytes([0 if FakeSpeakers.silent else self.number % 100 + 1]) * 3840
+
+    def close(self):
+        FakeSpeakers.closed += 1
+
 
 def free_port():
     with socket.socket() as s:
@@ -80,7 +108,7 @@ class ScreenTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp()).resolve()
-        for name in ("server.py", "screen.py", "phones.py"):
+        for name in ("server.py", "screen.py", "sound.py", "phones.py"):
             shutil.copy(APP / name, cls.dir)
         (cls.dir / "phones.json").write_text(json.dumps([{"id": "one", "name": "iPhone", "fingerprint": hashlib.sha256(TOKEN.encode()).hexdigest(),
                                                           "paired": time.time(), "used": time.time()}]))
@@ -92,11 +120,14 @@ class ScreenTests(unittest.TestCase):
         try:
             with patch.dict(sys.modules, {**{n: MagicMock() for n in FAKES}, "paths": paths}):
                 sys.modules.pop("screen", None)
+                sys.modules.pop("sound", None)
                 sys.modules.pop("phones", None)
                 spec.loader.exec_module(cls.s)
         finally:
             sys.path.remove(str(cls.dir))
         cls.screen = cls.s.screen
+        cls.sound = cls.s.sound
+        cls.sound.SOURCE = FakeSpeakers
         cls.screen.Sign = FakeSign
         cls.user32 = cls.screen.user32 = MagicMock()
         cls.quiet = contextlib.redirect_stdout(io.StringIO())
@@ -120,6 +151,9 @@ class ScreenTests(unittest.TestCase):
         self.wait(lambda: self.screen.viewers == 0)
         self.fake = self.screen.SOURCE = FakeScreen()
         FakeSign.made, FakeSign.works = [], True
+        self.wait(lambda: FakeSpeakers.opened == FakeSpeakers.closed)
+        FakeSpeakers.opened = FakeSpeakers.closed = 0
+        FakeSpeakers.missing = FakeSpeakers.breaks = FakeSpeakers.silent = False
         self.s.fails.clear()
         self.screen.set_on(False)
         self.screen.ACK_TIMEOUT = 10
@@ -145,7 +179,7 @@ class ScreenTests(unittest.TestCase):
         return m if isinstance(m, bytes) else json.loads(m)
 
     def until(self, ws, want, seconds=3):
-        """The next message of one kind. "frame" means a picture."""
+        """The next message of one kind. "frame" means a picture, or a piece of sound."""
         end = time.time() + seconds
         while time.time() < end:
             m = self.next(ws)
@@ -425,6 +459,127 @@ class ScreenTests(unittest.TestCase):
         time.sleep(.3)
         self.assertFalse(self.s.mouse.release.called)
         self.assertEqual(len(self.s.CONNECTED), 1)
+
+    # ---- sound ----
+    def test_sound_needs_the_token_and_the_right_address(self):
+        self.screen.set_on(True)
+        self.assertEqual(self.closed_with(self.open("/sound", "wrong")), 4001)
+        with self.assertRaises(InvalidStatus):
+            self.open("/sound", origin="http://evil.example")
+        self.assertEqual(FakeSpeakers.opened, 0)
+
+    def test_no_sound_until_the_switch_is_on(self):
+        ws = self.open("/sound")
+        for message in ('{"type":"on"}', "x", b"\x00"):
+            ws.send(message)
+        self.assertTrue(all(not isinstance(m, bytes) for m in self.gather(ws, 1)))
+        self.assertEqual((FakeSpeakers.opened, FakeSign.made), (0, []))
+        self.screen.set_on(True)
+        self.until(ws, "frame")
+        self.assertEqual(self.screen.listeners, 1)
+        self.screen.set_on(False)
+        self.until(ws, "off")
+        self.wait(lambda: FakeSpeakers.closed == 1 and self.screen.listeners == 0 and not FakeSign.made[0].up)
+
+    def hear(self):
+        self.screen.set_on(True)
+        ws = self.open("/sound")
+        return ws, self.until(ws, "frame")
+
+    def test_sound_arrives_whole_and_in_order(self):
+        ws, first = self.hear()
+        got = [first] + [m for m in self.gather(ws, .5) if isinstance(m, bytes)]
+        self.assertGreater(len(got), 10)
+        self.assertEqual({len(m) for m in got}, {3840})
+        numbers = [m[0] for m in got]
+        self.assertEqual(numbers, [(numbers[0] - 1 + i) % 100 + 1 for i in range(len(numbers))])
+
+    def test_silence_is_not_sent(self):
+        FakeSpeakers.silent = True
+        self.screen.set_on(True)
+        ws = self.open("/sound")
+        got = self.gather(ws, 2)
+        self.assertFalse([m for m in got if isinstance(m, bytes)])
+        self.assertIn({"type": "alive"}, got)
+        FakeSpeakers.silent = False
+        self.until(ws, "frame")
+
+    def test_stop_and_a_lost_sign_end_the_sound(self):
+        ws, _ = self.hear()
+        FakeSign.made[0].on_stop()
+        self.until(ws, "off")
+        self.wait(lambda: FakeSpeakers.closed == 1)
+        self.screen.set_on(True)
+        self.until(ws, "frame")
+        FakeSign.made[1].up = False
+        self.until(ws, "off")
+        self.assertFalse(self.screen.is_on())
+
+    def test_no_sign_no_sound(self):
+        FakeSign.works = False
+        self.screen.set_on(True)
+        self.assertIn("error", [m["type"] for m in self.gather(self.open("/sound"), 1)])
+        self.assertEqual(FakeSpeakers.opened, 0)
+
+    def test_no_sound_on_the_lock_screen(self):
+        ws, _ = self.hear()
+        self.fake.is_locked = True
+        self.until(ws, "alive")
+        self.assertFalse([m for m in self.gather(ws, .5) if isinstance(m, bytes)])
+        self.fake.is_locked = False
+        self.until(ws, "frame")
+
+    def test_new_speakers_and_no_speakers(self):
+        ws, _ = self.hear()
+        FakeSpeakers.breaks = True
+        self.wait(lambda: FakeSpeakers.opened == 2)
+        self.until(ws, "frame")
+        ws.close()
+        FakeSpeakers.missing = True
+        ws = self.open("/sound")
+        self.assertEqual(self.until(ws, "error")["text"], self.sound.NO_SOUND)
+        FakeSpeakers.missing = False
+        self.until(ws, "frame", 5)
+
+    def test_a_frozen_phone_does_not_keep_the_sound_running(self):
+        ways = (lambda: self.screen.set_on(False), lambda: FakeSign.made[-1].on_stop(),
+                lambda: self.s.LOGGED_IN.clear())
+        for stop in ways:
+            FakeSpeakers.opened = FakeSpeakers.closed = 0
+            self.screen.set_on(True)
+            with patch.object(self.s.WebSocket, "send_bytes", lambda sock, data: asyncio.sleep(60)):
+                self.open("/sound")
+                self.wait(lambda: self.screen.listeners == 1)
+                time.sleep(.3)
+                stop()
+                self.wait(lambda: self.screen.listeners == 0 and FakeSpeakers.opened == FakeSpeakers.closed == 1, 1)
+
+    def test_speakers_that_always_break_are_reported(self):
+        self.screen.set_on(True)
+        with patch.object(FakeSpeakers, "read", side_effect=OSError("broken")):
+            ws = self.open("/sound")
+            self.assertEqual(self.until(ws, "error")["text"], self.sound.NO_SOUND)
+            time.sleep(1)
+            self.assertEqual(FakeSpeakers.opened, 1)
+
+    def test_picture_and_sound_share_one_sign(self):
+        picture, _ = self.watch()
+        ws, _ = self.hear()
+        self.assertEqual((len(FakeSign.made), self.screen.viewers, self.screen.listeners), (1, 2, 1))
+        ws.close()
+        self.wait(lambda: self.screen.listeners == 0)
+        self.assertTrue(FakeSign.made[0].up)
+        self.assertEqual((self.screen.viewers, len(self.s.CONNECTED)), (1, 0))
+
+    def test_a_removed_phone_hears_nothing_more(self):
+        ws, _ = self.hear()
+        everyone = list(self.s.phones.everyone)
+        try:
+            self.assertTrue(asyncio.run_coroutine_threadsafe(self.cut_off("one"), self.loop()).result(5))
+            self.assertEqual(self.closed_with(ws), 4001)
+            self.wait(lambda: self.screen.listeners == 0)
+        finally:
+            self.s.phones.everyone[:] = everyone
 
     # ---- where a tap lands ----
     def test_tap_positions_on_every_monitor(self):

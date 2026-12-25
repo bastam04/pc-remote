@@ -14,7 +14,22 @@
     #sctools { display: flex; gap: 6px; flex: none; }
     #sctools .k { height: 44px; min-width: 44px; font-size: 14px; }
     #sckb { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; user-select: text; -webkit-user-select: text; }
-    #scmenu { display: none; }`;
+    /* Like the volume in the Control Center of an iPhone: a frosted capsule that fills with white */
+    #scvol { --at: 100%; position: relative; flex: none; height: 48px; overflow: hidden; border-radius: 24px; background: rgba(120, 120, 128, .4);
+      -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); touch-action: none; cursor: pointer; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1), opacity .3s; }
+    #scvol.held { transition-duration: .12s; }
+    #scvol i { position: absolute; left: 0; bottom: 0; width: var(--at); height: 100%; background: #fff; }
+    #scvol svg { position: absolute; left: 13px; bottom: 11px; width: 26px; height: 26px; fill: none; stroke: #636366; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
+    #scvol svg .cone { fill: #636366; transition: fill .15s; }
+    #scvol.bare svg { stroke: #fff; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .6)); }
+    html[data-light] #scvol { background: rgba(120, 120, 128, .55); box-shadow: 0 0 0 1px rgba(0, 0, 0, .2); }
+    html[data-photo] #scvol { background: rgba(30, 30, 32, .6); }
+    html[data-photo]:not([data-light]) #scvol { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+    #scvol.bare svg .cone { fill: #fff; }
+    #scvol svg :is(.w, .x) { opacity: 0; transition: opacity .15s; }
+    #scvol[data-waves="1"] .w1, #scvol[data-waves="2"] :is(.w1, .w2), #scvol[data-waves="3"] .w, #scvol[data-waves="0"] .x { opacity: 1; }
+    #scvol[hidden] { display: none; }
+    #scmenu, #scfull, #scleave { display: none; }`;
   document.head.append(style);
 
   const panel = $("screen");
@@ -135,7 +150,7 @@
           off = false;
           live = true;
           stage.classList.remove("stale");
-          message.textContent = "";
+          message.textContent = soundTimer ? soundSays : "";
           measure();
           draw();
         }
@@ -184,7 +199,9 @@
   window.screenTab = (on) => {
     if (on === tabOpen) return;
     tabOpen = on;
+    setTimeout(hear);
     if (!on) {
+      setFull(false);
       drop();
       show("");
       box.blur();
@@ -197,9 +214,208 @@
     tick();
   };
   document.addEventListener("visibilitychange", () => {
+    hear();
     if (document.hidden) { drop(); show("Connecting"); }
     else { retryAt = 0; tick(); }
   });
+
+  // ---------- sound ----------
+  // Raw sound (16 bit stereo) over its own socket, played piece after piece. All times are in seconds.
+  const RATE = 48000, LEAD = .1, TOO_LATE = .4, SLOW = .28; // wait this long before the first piece, and never run further behind
+  let soundOn = false, ears = null, earsHeard = 0, earsRetry = 0, soundSays = "", soundTimer = null;
+  let audio = null, gain = null, playAt = 0, slowSince = 0, queued = new Set(), soundButton = null;
+
+  function quiet() {
+    for (const piece of queued) { piece.onended = null; piece.stop(); }
+    queued.clear();
+    playAt = 0;
+  }
+  function play(data) {
+    if (audio.state !== "running" || data.byteLength < 4) return;
+    const pcm = new Int16Array(data), n = pcm.length >> 1, piece = audio.createBuffer(2, n, RATE);
+    const left = piece.getChannelData(0), right = piece.getChannelData(1);
+    for (let i = 0; i < n; i++) { left[i] = pcm[2 * i] / 32768; right[i] = pcm[2 * i + 1] / 32768; }
+    const now = audio.currentTime;
+    if (playAt > now + TOO_LATE) quiet(); // the Wi-Fi was stuck and everything came at once, so jump to the newest
+    if (playAt < now + SLOW) slowSince = now; // a short freeze leaves a delay behind, and it would never go away by itself
+    else if (now - slowSince > 2) quiet();
+    if (playAt < now + .005) playAt = Math.ceil((now + LEAD) * RATE) / RATE;
+    const source = audio.createBufferSource();
+    source.buffer = piece;
+    source.connect(gain);
+    source.onended = () => queued.delete(source);
+    queued.add(source);
+    source.start(playAt);
+    playAt = Math.round((playAt + n / RATE) * RATE) / RATE; // on a whole sample, or every seam would click
+  }
+  function closeEars() {
+    if (ears) {
+      ears.onmessage = ears.onclose = null;
+      ears.close();
+      ears = null;
+    }
+    quiet();
+  }
+  function openEars() {
+    const s = ears = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/sound");
+    const used = token;
+    s.binaryType = "arraybuffer";
+    earsHeard = Date.now();
+    s.onopen = () => s.send(used);
+    s.onmessage = (e) => {
+      earsHeard = Date.now();
+      let says = "";
+      if (typeof e.data === "string") {
+        const m = JSON.parse(e.data);
+        if (m.type === "error") says = m.text;
+      } else play(e.data);
+      if (says !== soundSays) { soundSays = says; tellSound(); }
+    };
+    s.onclose = (e) => {
+      ears = null;
+      quiet();
+      if (e.code === 4001) badToken = used;
+      earsRetry = Date.now() + (e.code === 4029 ? 60000 : 1000);
+    };
+  }
+  function tellSound() { // a problem with the sound is shown for a moment, on top of the picture
+    clearTimeout(soundTimer);
+    soundTimer = soundSays ? setTimeout(() => { soundTimer = null; if (live) message.textContent = ""; }, 5000) : null;
+    if (live) message.textContent = soundSays;
+  }
+  function hear() { // called twice a second, and after every change
+    const want = soundOn && tabOpen && !document.hidden && authed && token !== badToken && !off;
+    if (!want) {
+      if (ears) closeEars();
+      if (audio && audio.state === "running") audio.suspend().catch(() => {});
+      return;
+    }
+    if (audio.state !== "running") audio.resume().catch(() => {}); // a phone call or the lock screen paused it
+    if (!ears) { if (Date.now() >= earsRetry) openEars(); }
+    else if (Date.now() - earsHeard > 6000) { closeEars(); openEars(); }
+  }
+  setInterval(hear, 500);
+
+  // The slider lies under the tools, and stands beside the picture when the phone is on its side
+  const slider = document.createElement("div");
+  slider.id = "scvol";
+  slider.hidden = true;
+  slider.tabIndex = 0;
+  slider.innerHTML = '<i></i><svg viewBox="0 0 26 26" aria-hidden="true"><path class="cone" d="M3 10.500h3.200L11 6.500v13l-4.800-4H3z"/><path class="w w1" d="M14.200 10.600a3.600 3.600 0 0 1 0 4.800"/><path class="w w2" d="M17 8.200a7 7 0 0 1 0 9.600"/><path class="w w3" d="M19.800 5.800a10.500 10.500 0 0 1 0 14.400"/><path class="x" d="M15 10.500l5 5M20 10.500l-5 5"/></svg>';
+  Object.entries({ role: "slider", "aria-label": "Volume", "aria-valuemin": 0, "aria-valuemax": 100 }).forEach(([k, v]) => slider.setAttribute(k, v));
+  tools.after(slider);
+  let volume = 1;
+  function setVolume(v) {
+    volume = Math.min(1, Math.max(0, v));
+    slider.style.setProperty("--at", volume * 100 + "%");
+    slider.setAttribute("aria-valuenow", Math.round(volume * 100));
+    slider.dataset.waves = volume ? Math.min(3, 1 + Math.floor(volume * 3)) : 0;
+    // While the white does not cover the speaker, the speaker is white itself
+    slider.classList.toggle("bare", volume * Math.max(slider.offsetWidth, slider.offsetHeight) < 30);
+    // Squared, because ears notice changes in a quiet sound much more. In a short slide, or every step would click
+    if (gain) gain.gain.setTargetAtTime(volume * volume, audio.currentTime, .02);
+  }
+  new ResizeObserver(() => setVolume(volume)).observe(slider);
+  const saved = load("volume");
+  setVolume(saved !== "" && Number.isFinite(+saved) ? +saved : 1);
+  // Like on the iPhone, the level moves with the finger from where it was, so a touch never makes it suddenly loud
+  let sliding = null;
+  const along = (e, r) => r.height > r.width ? -e.clientY / r.height : e.clientX / r.width;
+  function slide(e) {
+    const r = sliding.box, v = sliding.level + along(e, r) - sliding.from;
+    setVolume(v);
+    const past = v - volume, pull = Math.min(.06, Math.abs(past) * .12); // pulled past its end, it stretches a little
+    const long = 1.03 + pull, thin = 1.03 - pull / 2, stands = r.height > r.width;
+    slider.style.transformOrigin = stands ? (past < 0 ? "top" : "bottom") : (past < 0 ? "right" : "left");
+    slider.style.transform = stands ? `scale(${thin}, ${long})` : `scale(${long}, ${thin})`;
+    if (document.body.classList.contains("full")) showLeave();
+  }
+  slider.addEventListener("pointerdown", (e) => {
+    if (sliding) return;
+    e.preventDefault(); // the phone keyboard keeps its focus
+    const box = { width: slider.offsetWidth, height: slider.offsetHeight };
+    sliding = { id: e.pointerId, box, level: volume, from: along(e, box) };
+    try { slider.setPointerCapture(e.pointerId); } catch (err) {}
+    slider.classList.add("held");
+    slide(e);
+  });
+  slider.addEventListener("pointermove", (e) => { if (sliding && e.pointerId === sliding.id) slide(e); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => slider.addEventListener(ev, (e) => {
+    if (!sliding || e.pointerId !== sliding.id) return;
+    sliding = null;
+    slider.classList.remove("held");
+    slider.style.transform = "";
+    save("volume", volume.toFixed(2));
+  }));
+  slider.addEventListener("keydown", (e) => {
+    const step = { ArrowUp: .05, ArrowRight: .05, ArrowDown: -.05, ArrowLeft: -.05, Home: -1, End: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setVolume(volume + step);
+    save("volume", volume.toFixed(2));
+  });
+
+  function flipSound() { // a phone only starts sound from inside a tap
+    if (!audio) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) { soundSays = "This browser can't play the sound."; tellSound(); return; }
+      audio = new Audio({ sampleRate: RATE, latencyHint: "interactive" });
+      gain = audio.createGain();
+      gain.gain.value = volume * volume;
+      gain.connect(audio.destination);
+    }
+    soundOn = !soundOn;
+    soundButton.classList.toggle("on", soundOn);
+    soundButton.setAttribute("aria-pressed", soundOn);
+    slider.hidden = !soundOn;
+    // The silent switch on an iPhone mutes this kind of sound, and music from other apps goes on
+    if (navigator.audioSession) navigator.audioSession.type = "ambient";
+    if (soundOn) audio.resume().catch(() => {});
+    earsRetry = 0;
+    soundSays = "";
+    tellSound();
+    hear();
+  }
+
+  // ---------- keep the phone awake ----------
+  let awake = null, asking = false;
+  async function stayAwake() { // you don't touch the phone while you watch something, and it would lock itself
+    const want = tabOpen && live && !document.hidden;
+    if (!want && awake) { awake.release().catch(() => {}); awake = null; }
+    if (!want || awake || asking || !navigator.wakeLock) return;
+    asking = true;
+    try {
+      awake = await navigator.wakeLock.request("screen");
+      awake.addEventListener("release", () => { awake = null; });
+    } catch (e) {} // low battery
+    asking = false;
+  }
+  setInterval(stayAwake, 1000);
+
+  // ---------- full screen, for a phone on its side ----------
+  const leave = document.createElement("button");
+  leave.id = "scleave";
+  leave.setAttribute("aria-label", "Leave full screen");
+  leave.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  leave.onclick = () => setFull(false);
+  panel.append(leave);
+  let faintTimer = null;
+  function showLeave() { // clear at first and after every touch, then faint, so it does not disturb the picture
+    panel.classList.remove("faint");
+    clearTimeout(faintTimer);
+    faintTimer = setTimeout(() => sliding ? showLeave() : panel.classList.add("faint"), 3000);
+  }
+  function setFull(on) {
+    document.body.classList.toggle("full", on);
+    document.body.classList.remove("menu");
+    if (on) { box.blur(); showLeave(); }
+    // Android can hide the browser's own bars too. An iPhone can't, except from the Home Screen
+    const root = document.documentElement;
+    if (on && root.requestFullscreen && !onHomeScreen) root.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setFull(false); });
+  stage.addEventListener("touchstart", showLeave, { passive: true });
 
   // ---------- touch on the picture ----------
   // Like the touchpad, every event looks at all fingers again, by position, so a lost event does no harm.
@@ -424,7 +640,13 @@
     if (sock && sock.readyState === 1) sock.send(JSON.stringify({ type: "monitor", index: wanted }));
     show("Switching");
   });
+  soundButton = tool("Sound");
+  soundButton.onclick = flipSound;
+  soundButton.setAttribute("aria-pressed", "false");
   // Only for a phone on its side, where the picture uses the whole page (wide.css)
+  const full = tool("Full screen");
+  full.id = "scfull";
+  full.onclick = () => setFull(true);
   tool("Menu", () => document.body.classList.toggle("menu")).id = "scmenu";
   // The hidden text box keeps the focus, or Keyboard would open the phone keyboard again instead of closing it
   tools.addEventListener("mousedown", (e) => e.preventDefault());

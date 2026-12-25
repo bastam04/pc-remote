@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/999a825b-4b82-4db9-a0e3-2f98ddebfb76
 
 - **Touchpad** with tap to click, two finger scroll, and press and hold to drag
 - **Typing** with your phone's own keyboard, sent to the PC as you type
-- **Your PC screen** on the phone. Tap, drag, zoom and type right on the picture
+- **Your PC screen** on the phone. Tap, drag, zoom and type right on the picture, hear the PC's sound, or watch in full screen
 - **Shortcuts** in plain words, media keys, a numpad and F1 to F12
 - **Clipboard** in both directions
 - **Sideways use** with a layout made for two thumbs
@@ -66,7 +66,7 @@ There is no app to install on the phone. It works in Safari and Chrome, after yo
 
 ## Private by design
 
-Your phone talks straight to your PC over your own Wi-Fi, and everything is encrypted. There is no cloud and no account. Every phone has its own key, and you can remove it at any time. The screen is only shared after you turn that on at the PC, and a sign on the PC tells you while a phone is watching.
+Your phone talks straight to your PC over your own Wi-Fi, and everything is encrypted. There is no cloud and no account. Every phone has its own key, and you can remove it at any time. The screen is only shared after you turn that on at the PC, and a sign on the PC tells you while a phone is watching or listening.
 
 The only thing it asks the internet is whether GitHub has a newer version. You can turn that off.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0
+
+- The PC's sound on the phone. Tap **Sound** in the Screen tab. It is off until you tap it, and it follows the same switch and sign as the screen
+- A volume slider for that sound, and the silent switch of an iPhone mutes it
+- **Full screen** for a phone on its side. Only the picture stays, with a small button in the corner to leave
+- The phone no longer locks itself while it shows the PC screen
+
 ## 1.7.0
 
 The first public version.
