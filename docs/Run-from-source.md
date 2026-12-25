@@ -36,6 +36,6 @@ gh attestation verify PC-Remote.exe --repo bastam04/pc-remote
 
 - **The phone can't open the page.** Use the same Wi-Fi on both, not a guest network, and turn off any VPN. If you once clicked Cancel when Windows asked about PC Remote and the firewall, delete its red block rule under Inbound Rules.
 - **The phone keeps saying "Not ready yet".** On an iPhone, turn on the switch in Settings > General > About > Certificate Trust Settings. Installing the profile is not enough.
-- **The browser's bars cover the buttons.** Open the page in Safari, tap Share, then Add to Home Screen, and open PC Remote from there. It asks for a new code once, because an iPhone keeps the Home Screen app apart from Safari.
+- **The browser's bars cover the buttons.** Open the page in Safari, tap ••• and then Share (older iPhones show Share right away), then Add to Home Screen, and open PC Remote from there. It asks for a new code once, because an iPhone keeps the Home Screen app apart from Safari.
 - **Keys do nothing in one app.** That app probably runs as administrator, and Windows blocks input to it from normal programs.
 - **Something else.** Right-click the icon next to the clock and select **Open server log**.

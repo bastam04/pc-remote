@@ -60,13 +60,15 @@ https://github.com/user-attachments/assets/999a825b-4b82-4db9-a0e3-2f98ddebfb76
 1. [Download PC-Remote.exe](../../releases/latest/download/PC-Remote.exe) and open it. The app is not signed yet, so Windows may ask first. Select **More info**, then **Run anyway**.
 2. Select **Set up**, and click **Yes** when Windows asks about the firewall.
 3. Scan the QR code with your phone and follow the steps there.
-4. On an iPhone, tap **Share**, then **Add to Home Screen**. Open PC Remote from there and type the code. Now it opens like an app, and no browser bars cover the buttons.
+4. On an iPhone, tap **•••** in Safari, then **Share**, then **Add to Home Screen**. Older iPhones show **Share** right away. Open PC Remote from there and type the code. Now it opens like an app, and no browser bars cover the buttons.
 
 There is no app to install on the phone. It works in Safari and Chrome, after your phone trusts the PC's certificate once.
 
 ## Private by design
 
 Your phone talks straight to your PC over your own Wi-Fi, and everything is encrypted. There is no cloud and no account. Every phone has its own key, and you can remove it at any time. The screen is only shared after you turn that on at the PC, and a sign on the PC tells you while a phone is watching.
+
+The only thing it asks the internet is whether GitHub has a newer version. You can turn that off.
 
 [How it works](docs/How-it-works.md) &nbsp;·&nbsp; [Threat model](docs/Threat-model.md) &nbsp;·&nbsp; [Report a security problem](SECURITY.md)
 
@@ -75,6 +77,7 @@ Your phone talks straight to your PC over your own Wi-Fi, and everything is encr
 <details><summary>Does it work away from home?</summary><br>No, only on the same Wi-Fi. Please don't open its ports to the internet.</details>
 <details><summary>Why does my iPhone ask me to install a profile?</summary><br>Your PC makes its own certificate, so the connection can be encrypted without a company in the middle. The profile tells your iPhone to trust it. <a href="docs/How-it-works.md">How it works</a> explains the details.</details>
 <details><summary>The phone can't open the page. What now?</summary><br>Use the same Wi-Fi on both, not a guest network, and turn off any VPN. There are more tips in <a href="docs/Run-from-source.md#if-something-goes-wrong">If something goes wrong</a>.</details>
+<details><summary>How do I update it?</summary><br>Open PC Remote and select <b>Updates</b>. Your phones stay paired. If you turn on <b>Install them automatically</b>, it updates by itself while no phone is connected.</details>
 <details><summary>How do I remove it?</summary><br>Open PC Remote and select <b>Uninstall</b>. It also tells you how to remove the certificate from your phone.</details>
 
 ## For developers

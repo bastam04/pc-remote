@@ -84,6 +84,8 @@ body.typing #clipstatus { display: none; }
 #dlg { width: min(460px, 70vw); max-height: calc(100% - 12px); padding: 14px 20px; }
 #dlg p { margin-bottom: 10px; line-height: 1.35; }
 #dlg input { height: 46px; margin-bottom: 8px; }
+#dlg.steps { width: min(640px, 94vw); }
+#dsteps { grid-template-columns: 1fr 1fr; margin-bottom: 10px; }
 body.typing #screen #sctools .k:nth-child(n+3) { display: none; }
 body.typing[data-tab=screen] { grid-template-columns: 0 minmax(0, 1fr) 0 0; gap: 0; }
 

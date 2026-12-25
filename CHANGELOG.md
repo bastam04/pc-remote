@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.1
+## 1.7.0
 
 The first public version.
 
@@ -11,4 +11,5 @@ The first public version.
 - 31 themes and your own theme with a photo
 - One key for each phone, and a list on the PC where you can remove them
 - HTTPS with a certificate authority made on your own PC, and pairing with a one time code
+- Updates from GitHub, checked before they start. Installing them automatically is a choice, and off at first
 - One file to set up, update and uninstall

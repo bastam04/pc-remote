@@ -143,6 +143,29 @@
   dialog p { font-size: 15px; line-height: 1.45; color: var(--sheet-text, var(--muted)); margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; }
   dialog input { width: 100%; height: 54px; margin: 0 0 12px; border: 0; border-radius: var(--radius); background: var(--key); color: var(--text); font-size: 26px; letter-spacing: 4px; text-align: center; }
   dialog .btns .k { font-size: 17px; }
+  #dsteps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; text-align: left; }
+  #dsteps[hidden], #dsteps [hidden] { display: none; }
+  #dlg:focus { outline: none; }
+  #dlg.steps #dcancel { background: none; box-shadow: none; border-color: transparent; color: var(--sheet-text, var(--muted)); font-size: 15px; font-weight: 400; min-height: 44px; height: 44px; }
+  #dsteps { counter-reset: step; }
+  #dsteps li { counter-increment: step; }
+  #dsteps b::before { content: counter(step) ". "; }
+  #dsteps li { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sheet-text, var(--text)) 9%, transparent); }
+  #dsteps .see { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #fff; color: #0a6cff; overflow: hidden; }
+  #dsteps svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #dsteps img { width: 100%; height: 100%; }
+  #dsteps b { display: block; font-size: 17px; font-weight: 600; color: var(--sheet-text, var(--text)); }
+  #dsteps small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.3; color: var(--sheet-text, var(--muted)); }
+  @media (max-height: 580px) {
+    #dlg.steps { padding: 12px 14px 4px; max-height: calc(100% - 8px); width: min(360px, 96vw); }
+    #dlg.steps h2 { margin-bottom: 2px; }
+    #dlg.steps p { font-size: 14px; line-height: 1.3; margin-bottom: 8px; }
+    #dsteps { gap: 6px; margin-bottom: 0; }
+    #dsteps li { min-height: 52px; padding: 5px 10px; gap: 10px; }
+    #dsteps .see { width: 36px; height: 36px; border-radius: 10px; }
+    #dsteps b { font-size: 16px; }
+    #dsteps small { font-size: 13px; margin-top: 0; }
+  }
   #dok { background: var(--accent); color: var(--on-accent); }
   #dok.danger { background: #c4302b; color: #fff; }
   /* The theme menu, and every question while someone uses their own theme, has fixed colors. So no choice can
@@ -225,9 +248,15 @@
   <div id="clipstatus"></div>
 </div>
 
-<dialog id="dlg">
+<dialog id="dlg" tabindex="-1">
   <h2 id="dtitle"></h2>
   <p id="dtext"></p>
+  <ol id="dsteps">
+    <li id="dots"><span class="see"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg></span><div><b>Tap the three dots</b><small>In Safari, next to the address. No dots? Skip this step.</small></div></li>
+    <li><span class="see"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.500 12 2.500l4 4M8 10H5.500v11h13V10H16"/></svg></span><div><b>Tap Share</b></div></li>
+    <li><span class="see"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><div><b>Tap Add to Home Screen</b><small>Scroll down to find it. Then tap Add.</small></div></li>
+    <li><span class="see"><img src="/icon.png" alt=""></span><div><b>Open PC Remote</b><small>Use the new icon, and type your code there.</small></div></li>
+  </ol>
   <input id="dinput" inputmode="numeric" autocomplete="one-time-code" maxlength="60" aria-label="Pairing code">
   <div class="btns"><button class="k" id="dcancel">Cancel</button><button class="k" id="dok">OK</button></div>
 </dialog>
@@ -251,11 +280,12 @@ function save(key, value) { try { localStorage.setItem("pcr_" + key, value); } c
 
 // One dialog for every question and message. Resolves to true, false, or the text that was typed.
 let closeDialog = null;
-function dialog(title, text, { ok = "OK", cancel = "", danger = false, input = false } = {}) {
+function dialog(title, text, { ok = "OK", cancel = "", danger = false, input = false, steps = false } = {}) {
   if (closeDialog) closeDialog(false);
   $("dtitle").textContent = title;
   $("dtext").textContent = text;
-  $("dtext").style.textAlign = text.includes("\n1. ") ? "left" : "";
+  $("dsteps").hidden = !steps;
+  $("dlg").classList.toggle("steps", steps);
   $("dok").textContent = ok;
   $("dok").hidden = !ok;
   $("dok").classList.toggle("danger", danger);
@@ -270,6 +300,7 @@ function dialog(title, text, { ok = "OK", cancel = "", danger = false, input = f
     $("dlg").oncancel = (e) => { e.preventDefault(); closeDialog(false); };
     $("dinput").onkeydown = (e) => { if (e.key === "Enter") $("dok").click(); };
     $("dlg").showModal();
+    if (steps) $("dlg").focus();  // not the button to skip them
   });
 }
 
@@ -351,9 +382,10 @@ document.addEventListener("visibilitychange", () => {
 const onHomeScreen = navigator.standalone === true || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 async function firstTime() {
-  if (isApple && !onHomeScreen) await dialog("Add it to your Home Screen",
-    "Then it opens like an app, and Safari's bars don't cover the buttons.\n\n1. Tap the Share button. If you don't see it, tap ••• first.\n2. Tap Add to Home Screen, then Add.\n3. Open PC Remote from your Home Screen and type the code there.",
-    { ok: "", cancel: "Use Safari instead" });
+  // Safari 26 on the iPhone moved Share behind three dots. Older ones, the iPad and other browsers don't have them.
+  $("dots").hidden = !(/iPhone/.test(navigator.userAgent) && parseInt((/Version\/(\d+)/.exec(navigator.userAgent) || [])[1]) >= 26);
+  if (isApple && !onHomeScreen) await dialog("Add to your Home Screen", "You only do this once. Then PC Remote opens like an app.",
+    { ok: "", cancel: "Skip and use the browser", steps: true });
   pair();
 }
 

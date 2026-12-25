@@ -75,6 +75,8 @@ class SetupTests(unittest.TestCase):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, s.RUN_KEY) as key:
             self.assertEqual(winreg.QueryValueEx(key, "PC Remote")[0], f'"{s.EXE}" --pcremote')
         (self.data / "thesis.docx").write_text("mine")
+        for name in ("PC-Remote-update.exe", "PC-Remote-update.part", "updates-off", "updates-automatic", "update-told", "update-done"):
+            (self.data / name).write_text("x")
         self.assertTrue(s.uninstall())
         self.assertFalse(s.autostart_on())
         left = sorted(p.name for p in self.data.rglob("*"))

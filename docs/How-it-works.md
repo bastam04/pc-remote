@@ -31,6 +31,13 @@ The [threat model](Threat-model.md) lists who could attack it, what stops them, 
 - The PC sends at most two pictures ahead of the phone's answer, skips pictures that did not change, and makes them smaller on a slow connection.
 - A tap on the picture puts the pointer at that spot. This only works while the switch is on.
 
+## Updates
+
+- Once a day, PC Remote asks GitHub which version is the latest. It sends nothing about the PC or the phones, but GitHub sees the PC's internet address, like any website does. **Updates** in the app turns this off.
+- A new version is only installed after you select **Update**, unless you turn on **Install them automatically**. Then it waits until no phone is connected and the window is closed.
+- The file has to come over HTTPS from this project's releases on GitHub. Its size and SHA-256 have to match what GitHub lists for it. The version number inside the file has to be the new one, so nobody can pass off an old version with a known hole as an update. If anything is wrong, the file is deleted and never started.
+- A paired phone or the local page can't start an update with a message. Only the PC Remote window and the icon next to the clock can.
+
 ## Staying up
 
 On Windows, Python can stop listening for good after a burst of reset connections, so anyone on the Wi-Fi could have taken the server down. `serve.py` works around that, and a test proves it.
@@ -56,6 +63,7 @@ On Windows, Python can stop listening for good after a burst of reset connection
 - Many idle connections from inside your network can still use up memory.
 - It can't type into administrator windows, UAC prompts or the lock screen. That is Windows doing its job.
 - Only one Windows user on a PC can use it at a time.
+- An update is as safe as the GitHub account it comes from. Whoever takes over that account could publish a bad version.
 - Never forward these ports to the internet.
 
 ## The code
@@ -65,6 +73,7 @@ On Windows, Python can stop listening for good after a burst of reset connection
 | `app/launcher.py` | The window |
 | `app/one_window.py` | Keeps it to one window |
 | `app/setup_pc.py` | Everything it changes on the PC, and how it is undone |
+| `app/updater.py` | Finds, checks and starts updates |
 | `app/client.py` | How the window talks to the running app |
 | `app/serve.py` | Runs both ports |
 | `app/server.py` | Login, pairing and input |

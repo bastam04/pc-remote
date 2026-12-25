@@ -20,6 +20,9 @@ What I trust: Windows, the user's own account on the PC, and phones the user pai
 | Someone who gets a copy of the files on the PC | Take a token | Only SHA-256 fingerprints are saved |
 | | Sign certificates for other sites | The CA key is never saved |
 | | Pretend to be this PC to a phone | **Not stopped.** The server key is in the user's folder, because the server has to start by itself |
+| Someone between the PC and GitHub | Swap an update for another program | HTTPS to GitHub only, also after a redirect, and the SHA-256 has to match |
+| | Offer an old version with a known hole as new | The version number inside the file is checked too |
+| Someone who takes over the GitHub account | Publish a bad update | **Not stopped.** Automatic updates are off unless the user turns them on |
 | Another Windows user on the PC | Ask the app to quit, or list and remove phones | That needs a key from the user's own folder |
 
 ## What it does not stop
@@ -31,4 +34,4 @@ What I trust: Windows, the user's own account on the PC, and phones the user pai
 
 ## How it is checked
 
-The tests in `tests/` repeat the attacks: 200 early guesses at the pairing code, 20 early wrong tokens, DNS rebinding, bursts of reset connections, damaged lists of phones, and a phone that is removed while it watches the screen.
+The tests in `tests/` repeat the attacks: 200 early guesses at the pairing code, 20 early wrong tokens, DNS rebinding, bursts of reset connections, damaged lists of phones, changed and outdated update files, and a phone that is removed while it watches the screen.

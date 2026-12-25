@@ -57,6 +57,7 @@ if sys.stdout is None:  # started without a window, so messages go to a file
 import client
 import screen
 import serve
+import updater
 
 GREEN = (34, 197, 94)
 RED = (220, 53, 69)
@@ -148,10 +149,7 @@ def main():
             pairing = getattr(sys.modules.get("server"), "pair_tries", {"done": 0})
             if pairing["done"] != paired:
                 paired = pairing["done"]
-                try:
-                    icon.notify("Was that not you? Open PC Remote, select Phones, and remove it.", f"{pairing['name']} is paired")
-                except Exception as e:
-                    print(f"[tray] no message: {type(e).__name__}", flush=True)
+                show_message("Was that not you? Open PC Remote, select Phones, and remove it.", f"{pairing['name']} is paired")
             count, shared = connected_count(), screen.is_on()
             if (count, shared) != last:  # the window or the sign can change the screen switch too
                 last = count, shared
@@ -160,9 +158,25 @@ def main():
                 icon.update_menu()
             stop_watch.wait(1)
 
+    def show_message(text, title):
+        try:
+            icon.notify(text, title)
+        except Exception as e:
+            print(f"[tray] no message: {type(e).__name__}", flush=True)
+
+    def tell_update(update):
+        show_message("Open PC Remote and select Updates to install it.", f"PC Remote {update.name} is ready")
+
+    def in_use():
+        return connected_count() > 0 or one_window.is_open()
+
     def setup(icon):
         icon.visible = True
+        done = updater.just_done()
+        if done:
+            show_message("Your phones stay paired.", f"PC Remote was updated to {done}")
         threading.Thread(target=watch, args=(icon,), daemon=True).start()
+        threading.Thread(target=updater.watch, args=(stop_watch, tell_update, in_use), daemon=True).start()
 
     def run_server():
         try:

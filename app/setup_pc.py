@@ -17,6 +17,7 @@ from paths import DATA, FROZEN, HERE, SERVER_CERT
 NAME = "PC Remote"
 EXE = DATA / "PC Remote.exe"
 NEW = DATA / "PC Remote.exe.new"
+UPDATE = DATA / "PC-Remote-update.exe"  # a newer version that updater.py downloaded and checked
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPS_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PC Remote"
 PROGRAMS = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
@@ -26,7 +27,7 @@ DONE = DATA / "setup-done"  # made last, so a setup that stopped halfway starts 
 moved = None  # where uninstall put the running program
 
 # The only files that are ever deleted. OLD is from versions that used .bat files.
-FILES = """setup-done screen-on phones.json phones.json.new token.txt pair.json pair.json.new server.log server.old.log allowed_hosts.txt certs/ca.crt certs/server.crt
+FILES = """setup-done screen-on phones.json phones.json.new token.txt pair.json pair.json.new server.log server.old.log updates-off updates-automatic update-told update-done PC-Remote-update.part allowed_hosts.txt certs/ca.crt certs/server.crt
 certs/server.key certs/server.new certs/ca.crt.new certs/server.crt.new""".split()
 OLD = "server.py client.py certmaker.py pair.py tray.py autostart.py index.html setup.html requirements.txt".split()
 
@@ -55,9 +56,9 @@ def command(*args):
     return [str(windowless if windowless.exists() else sys.executable), str(HERE / "launcher.py"), *args]
 
 
-def launch(*args):
+def launch(*args, program=None):
     env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")  # or the .exe would share our temp files
-    subprocess.Popen(command(*args), env=env, cwd=tempfile.gettempdir(), close_fds=True,
+    subprocess.Popen([str(program), *args] if program else command(*args), env=env, cwd=tempfile.gettempdir(), close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
@@ -178,18 +179,18 @@ def version(path):
     return (info[2] >> 16, info[2] & 0xFFFF, info[3] >> 16, info[3] & 0xFFFF)
 
 
-def set_up(tell, make_private=None):
-    """Do everything. tell(text) reports the current step."""
+def set_up(tell, make_private=None, announce=None):
+    """Do everything. tell(text) reports the current step. announce() runs right before the start."""
     updating = is_set_up()
     try:
-        set_up_steps(tell, make_private, start_at_login=not updating or autostart_on())
+        set_up_steps(tell, make_private, start_at_login=not updating or autostart_on(), announce=announce)
     except Exception:
         if updating:
             start()  # the old version still works, so don't leave the user without it
         raise
 
 
-def set_up_steps(tell, make_private, start_at_login):
+def set_up_steps(tell, make_private, start_at_login, announce=None):
     tell("Copying PC Remote")
     stop()
     DATA.mkdir(parents=True, exist_ok=True)
@@ -207,6 +208,8 @@ def set_up_steps(tell, make_private, start_at_login):
     if FROZEN:
         add_to_windows()
     DONE.touch()
+    if announce:
+        announce()
     start()
 
 
@@ -306,16 +309,17 @@ def move_program_out():
     """Windows can't delete a running program, but it can move it. So it goes to the temp folder first."""
     global moved
     NEW.unlink(missing_ok=True)
-    try:
-        EXE.unlink(missing_ok=True)
-    except OSError:
-        name = f"pcremote-removed-{os.getpid()}.exe"
+    for program in (EXE, UPDATE):  # right after an update, the window still runs from the downloaded file
         try:
-            moved = Path(tempfile.gettempdir()) / name
-            os.replace(EXE, moved)
-        except OSError:  # the temp folder is on another drive
-            moved = DATA / name
-            os.replace(EXE, moved)
+            program.unlink(missing_ok=True)
+        except OSError:
+            name = f"pcremote-removed-{os.getpid()}.exe"
+            try:
+                moved = Path(tempfile.gettempdir()) / name
+                os.replace(program, moved)
+            except OSError:  # the temp folder is on another drive
+                moved = DATA / name
+                os.replace(program, moved)
 
 
 def delete_moved_program():

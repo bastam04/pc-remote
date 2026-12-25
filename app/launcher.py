@@ -3,6 +3,8 @@
     (nothing)      open the window
     --pair         open it on a new pairing code
     --uninstall    open it on the uninstall question
+    --update       install this version right away, used after the installed one downloaded it
+    --update-quietly    the same without a window, for automatic updates
     --pcremote     no window, run the server with its tray icon
 """
 import ctypes
@@ -74,6 +76,7 @@ class Window:
         self.images, self.jobs, self.screen, self.primary = [], queue.Queue(), None, None
         self.status = None  # not known yet
         self.skip_update = False
+        self.update = None  # a newer version on GitHub
         self.missed = False  # True after one missed answer, which can be bad luck
         self.locked = False  # True while files are being changed, so the window can't be closed halfway
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -85,7 +88,8 @@ class Window:
             self.root.bind(key, lambda e: self.primary and self.primary())
         self.root.after(50, self.run_jobs)
         threading.Thread(target=self.watch, daemon=True).start()
-        {"--pair": self.pair, "--uninstall": self.ask_uninstall}.get(first, self.home)()
+        self.look_for_update()
+        {"--pair": self.pair, "--uninstall": self.ask_uninstall, "--update": self.install}.get(first, self.home)()
         self.root.update_idletasks()
         try:  # dark title bar
             hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
@@ -216,7 +220,7 @@ class Window:
                 self.root.after(12, frame)
             else:
                 knob["run"] = None
-                if self.status != self.drawn:  # something changed during the slide
+                if self.screen == "home" and (self.status != self.drawn or self.update is not self.drawn_update):  # something changed during the slide
                     self.home()
         frame()
 
@@ -294,22 +298,24 @@ class Window:
             return
         self.show("home")
         self.drawn = self.status
-        self.picture(56, icon_image(self.px(84)))
-        self.text(160, "PC Remote", 30, bold=True)
+        self.picture(36, icon_image(self.px(72)))
+        self.text(118, "PC Remote", 28, bold=True)
         phones = (self.status or {}).get("phones")
         stopped = self.status is not None and phones is None
         words, color = (("Not running", RED) if stopped else ("No phone connected" if self.status else "Checking", MUTED) if not phones else
                         ("Phone connected" if phones == 1 else f"{phones} phones connected", GREEN))
-        self.text(206, words, 16, color)
+        self.text(160, words, 16, color)
         if stopped:
-            self.button(290, "Start", self.start_server, BLUE, main=True)
+            self.button(218, "Start", self.start_server, BLUE, main=True)
         elif self.status:
-            self.button(290, "Pair a phone", self.pair, BLUE, main=True)
-        self.switch(358, "Start when I log in", setup_pc.autostart_on(), self.flip_autostart)
+            self.button(218, "Pair a phone", self.pair, BLUE, main=True)
+        self.switch(286, "Start when I log in", setup_pc.autostart_on(), self.flip_autostart)
         self.drawn_screen = screen.is_on()
-        self.switch(422, "Show my screen on my phone", self.drawn_screen, self.flip_screen)
+        self.switch(350, "Show my screen on my phone", self.drawn_screen, self.flip_screen)
+        self.row(414, f"Update to {self.update.name}" if self.update else "Updates", None, self.updates)
+        self.drawn_update = self.update
         if self.status:
-            self.row(486, "Phones", None, self.open_phones)
+            self.row(478, "Phones", None, self.open_phones)
         self.link(588, "Uninstall", self.ask_uninstall)
 
     def flip_autostart(self):
@@ -320,7 +326,7 @@ class Window:
         except OSError as e:
             self.problem(e)
             return
-        self.slide_to(358, on)
+        self.slide_to(286, on)
 
     def flip_screen(self):
         import screen
@@ -331,7 +337,101 @@ class Window:
             self.problem(e)
             return
         self.drawn_screen = on
-        self.slide_to(422, on)
+        self.slide_to(350, on)
+
+    def look_for_update(self):
+        import updater
+
+        def look():
+            updater.clean_up()
+            found = updater.find()
+            self.jobs.put(lambda: self.found_update(found))
+        threading.Thread(target=look, daemon=True).start()
+
+    def found_update(self, found):
+        self.update = found or self.update  # a look by hand can have found it already
+        if self.screen == "home" and not self.sliding() and self.update is not self.drawn_update:
+            self.home()
+
+    def updates(self):
+        import setup_pc
+        import updater
+        self.show("updates")
+        self.text(44, "Updates", 26, bold=True)
+        self.text(88, f"{self.update.name} is ready" if self.update else
+                  f"You have version {'.'.join(map(str, updater.installed()))}" if setup_pc.FROZEN else "This copy runs from its source code", 16,
+                  GREEN if self.update else MUTED)
+        self.switch(140, "Look for updates", updater.is_on(), self.flip_updates)
+        self.switch(204, "Install them automatically", updater.is_automatic(), self.flip_automatic)
+        self.text(280, "PC Remote only asks GitHub which version is the latest. Automatic updates wait until no phone is connected.", 14, MUTED)
+        if self.update:
+            self.link(390, "What's new", lambda: os.startfile(self.update.page), "#4da3ff")
+            self.button(436, f"Update to {self.update.name}", self.download, BLUE, main=True)
+        elif setup_pc.FROZEN:
+            self.button(436, "Check now", self.check_now, BLUE, main=True)
+        self.button(500, "Back", self.home)
+
+    def flip_updates(self):
+        import updater
+        self.change_updates(updater.set_on, not updater.is_on())
+
+    def flip_automatic(self):
+        import updater
+        self.change_updates(updater.set_automatic, not updater.is_automatic())
+
+    def change_updates(self, change, on):
+        import updater
+        try:
+            change(on)
+        except OSError as e:
+            self.problem(e)
+            return
+        # Installing needs looking, so one switch can move the other
+        for y, now in ((140, updater.is_on()), (204, updater.is_automatic())):
+            if self.knobs[y]["at"] != now or self.knobs[y]["run"]:
+                self.slide_to(y, now)
+
+    def check_now(self):
+        import updater
+
+        def done(found):
+            self.update = found
+            if found:
+                self.updates()
+                return
+            self.show("latest")
+            self.text(230, "You have the latest version", 26, bold=True)
+            self.button(500, "Back", self.updates, main=True)
+        self.busy("Checking for updates")
+        self.work(updater.check, done)
+
+    def download(self):
+        import setup_pc
+        import updater
+        update = self.update
+        self.busy("Downloading")
+        tell = lambda percent: self.jobs.put(lambda: self.c.itemconfigure(self.step, text=f"Downloading {percent} %"))
+
+        def start(_):
+            setup_pc.launch("--update", program=updater.PROGRAM)
+            self.root.destroy()  # the new version goes on from here
+        self.work(lambda: updater.download(update, tell), start)
+
+    def install(self):
+        import setup_pc
+        if setup_pc.is_update():
+            self.set_up(then=self.updated)
+        else:
+            self.home()
+
+    def updated(self):
+        import setup_pc
+        name = ".".join(map(str, setup_pc.version(sys.executable)[:3]))
+        self.show("updated")
+        self.picture(150, icon_image(self.px(104)))
+        self.text(290, "PC Remote is up to date", 26, bold=True)
+        self.text(336, f"This is version {name}. Your phones connect again by themselves.", 16, MUTED)
+        self.button(506, "Done", self.root.destroy, BLUE, main=True)
 
     def open_phones(self):
         import client
@@ -585,7 +685,15 @@ def main():
     import setup_pc
     first = args[0] if args else ""
     version = ".".join(map(str, setup_pc.version(sys.executable)))
-    handles = one_window.claim(version)
+    if first == "--update-quietly":
+        import updater
+        if one_window.claim(version):  # an open window means someone is using it, so the next look tries again
+            try:
+                updater.install_quietly()
+            except Exception as e:
+                write_log(e)
+        return
+    handles = one_window.claim(version, wait=15 if first == "--update" else 0)  # the old window is just closing then
     if not handles and not first and setup_pc.is_update() and not one_window.is_open(version):
         handles = one_window.take_over(version)  # the open window is an older version
     if not handles:
