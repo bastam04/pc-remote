@@ -13,7 +13,9 @@
     #scmsg span:empty { display: none; }
     #sctools { display: flex; gap: 6px; flex: none; }
     #sctools .k { height: 44px; min-width: 44px; font-size: 14px; }
-    #sckb { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; user-select: text; -webkit-user-select: text; }
+    /* Nobody can see it, but it is not at 0, because an iPhone treats a fully transparent box in its own way */
+    #sckb { position: absolute; left: 0; bottom: 0; width: 200px; height: 20px; opacity: .011; border: 0; padding: 0; font-size: 16px; line-height: 20px; overflow: hidden; resize: none; outline: none;
+      background: none; color: transparent; caret-color: transparent; pointer-events: none; user-select: text; -webkit-user-select: text; }
     /* Like the volume in the Control Center of an iPhone: a frosted capsule that fills with white */
     #scvol { --at: 100%; position: relative; flex: none; height: 48px; overflow: hidden; border-radius: 24px; background: rgba(120, 120, 128, .4);
       -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); touch-action: none; cursor: pointer; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1), opacity .3s; }
@@ -43,8 +45,13 @@
   const box = document.createElement("textarea");
   box.id = "sckb";
   box.setAttribute("aria-label", "Type on the PC");
-  ["autocomplete", "autocorrect", "autocapitalize"].forEach((a) => box.setAttribute(a, "off"));
-  box.spellcheck = false;
+  // An iPhone corrects words here too. Not on Android, where a word would only reach the PC once it is finished.
+  // Capitals stay off, because after a tap the phone can't know if you are at the start of a sentence.
+  const corrects = CSS.supports("-webkit-touch-callout", "none");
+  box.setAttribute("autocorrect", corrects ? "on" : "off");
+  box.spellcheck = corrects;
+  ["autocomplete", "autocapitalize"].forEach((a) => box.setAttribute(a, "off"));
+  box.setAttribute("writingsuggestions", "false"); // gray words that nobody could see here
   panel.append(stage, tools, box);
 
   let tabOpen = false, sock = null, live = false, off = false, heard = 0, retryAt = 0, badToken = null;
@@ -601,7 +608,8 @@
     }
     if (back || add) sendEdit(back, add);
     prev = box.value;
-    if (prev.endsWith("\n") || prev.length > 500) box.value = prev = "";
+    // Start fresh now and then, but not inside a word, or the phone would correct the rest of it as a word of its own
+    if (prev.endsWith("\n") || (prev.length > 500 && /\s$/.test(prev)) || prev.length > 3000) box.value = prev = "";
   }
   box.addEventListener("compositionstart", () => { composing = true; });
   box.addEventListener("compositionend", () => { composing = false; apply(); });

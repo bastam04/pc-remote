@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.2
+
+- Autocorrect and word suggestions of the iPhone keyboard now work in the Screen tab too
+
 ## 1.8.1
 
 - A monitor in HDR mode now looks right on the phone. HDR video and games came out far too bright before, with orange turning yellow. The app notices HDR by itself
