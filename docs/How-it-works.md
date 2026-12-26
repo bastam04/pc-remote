@@ -81,6 +81,8 @@ On Windows, Python can stop listening for good after a burst of reset connection
 | `app/server.py` | Login, pairing and input |
 | `app/screen.py`, `app/screen.js` | The screen view, on the PC and on the phone |
 | `app/sound.py` | The PC's sound for the phone |
+| `app/hdr.py` | The picture of a monitor in HDR mode, with its brightness corrected |
+| `app/com.py` | Small helper to talk to Windows, for the sound and HDR |
 | `app/certmaker.py` | The CA and the certificate |
 | `app/pair.py` | Pairing codes |
 | `app/phones.py` | The paired phones and their tokens |

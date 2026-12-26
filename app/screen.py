@@ -1,8 +1,8 @@
 """Shows the PC screen on the phone.
 
 Off until someone turns it on at the PC (the launcher window or the tray menu). While a phone is
-watching, a small sign stays on top with a Stop button. Pictures are taken with GDI, sent as JPEG
-over their own WebSocket, and never saved.
+watching, a small sign stays on top with a Stop button. Pictures are taken with GDI (see hdr.py for
+HDR monitors), sent as JPEG over their own WebSocket, and never saved.
 """
 import asyncio
 import contextlib
@@ -17,6 +17,7 @@ from ctypes import wintypes
 
 from PIL import Image
 
+import hdr
 from paths import DATA
 
 SWITCH = DATA / "screen-on"  # the file is the switch. Only the PC writes it.
@@ -58,7 +59,8 @@ if sys.platform == "win32":
     MONITORPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
 
     class MONITORINFO(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+                    ("szDevice", wintypes.WCHAR * 32)]
 
     class CURSORINFO(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hCursor", wintypes.HANDLE), ("pt", wintypes.POINT)]
@@ -96,6 +98,7 @@ if sys.platform == "win32":
     declare(user32, "SetThreadDpiAwarenessContext", H, H)
     declare(user32, "EnumDisplayMonitors", B, H, P, MONITORPROC, wintypes.LPARAM)
     declare(user32, "GetMonitorInfoW", B, H, P)
+    declare(user32, "MonitorFromPoint", H, wintypes.POINT, wintypes.DWORD)
     declare(user32, "OpenInputDesktop", H, wintypes.DWORD, B, wintypes.DWORD)
     declare(user32, "CloseDesktop", B, H)
     declare(user32, "GetDC", H, H)
@@ -180,6 +183,12 @@ class Screen:
             user32.EnumDisplayMonitors(None, None, MONITORPROC(one), 0)
         return [m[1:] for m in sorted(found)]
 
+    def name_of(self, left, top):
+        """The name Windows has for the monitor with this corner."""
+        info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+        user32.GetMonitorInfoW(user32.MonitorFromPoint(wintypes.POINT(left, top), 2), ctypes.byref(info))
+        return info.szDevice
+
     def locked(self):
         """True on the lock screen and UAC prompts, which Windows keeps for itself."""
         desk = user32.OpenInputDesktop(0, False, 1)
@@ -194,6 +203,7 @@ class Screen:
         with real_pixels():
             if self.locked():
                 raise OSError("the desktop is locked")
+            bright = hdr.grab(self.name_of(left, top), (mw, mh), (w, h))
             screen = memory = bitmap = old = None
             try:
                 screen = user32.GetDC(None)
@@ -204,7 +214,10 @@ class Screen:
                 if not (screen and memory and bitmap):
                     raise OSError("no memory for the picture")
                 old = gdi32.SelectObject(memory, bitmap)
-                if (w, h) == (mw, mh):
+                if bright:
+                    ctypes.memmove(bits, bright, w * h * 4)
+                    ok = True
+                elif (w, h) == (mw, mh):
                     ok = gdi32.BitBlt(memory, 0, 0, w, h, screen, left, top, 0x00CC0020)
                 else:
                     gdi32.SetStretchBltMode(memory, 4)  # HALFTONE, so small text stays readable
@@ -464,6 +477,8 @@ def stop_watching(sound=False):
     sign.refresh()
     if viewers == 0:
         sign.hide()
+    if viewers == listeners:  # nobody looks any more
+        threading.Thread(target=hdr.close, daemon=True).start()
 
 
 # ---- one phone watching ----

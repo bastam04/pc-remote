@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1
+
+- A monitor in HDR mode now looks right on the phone. HDR video and games came out far too bright before, with orange turning yellow. The app notices HDR by itself
+- Less work for the PC while it shows an HDR monitor
+
 ## 1.8.0
 
 - The PC's sound on the phone. Tap **Sound** in the Screen tab. It is off until you tap it, and it follows the same switch and sign as the screen

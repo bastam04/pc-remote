@@ -108,7 +108,7 @@ class ScreenTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp()).resolve()
-        for name in ("server.py", "screen.py", "sound.py", "phones.py"):
+        for name in ("server.py", "screen.py", "com.py", "hdr.py", "sound.py", "phones.py"):
             shutil.copy(APP / name, cls.dir)
         (cls.dir / "phones.json").write_text(json.dumps([{"id": "one", "name": "iPhone", "fingerprint": hashlib.sha256(TOKEN.encode()).hexdigest(),
                                                           "paired": time.time(), "used": time.time()}]))

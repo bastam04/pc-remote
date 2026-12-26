@@ -21,7 +21,7 @@ import websockets
 from cryptography import x509
 
 PROJECT = Path(__file__).resolve().parent.parent / "app"
-FILES = ("server.py", "phones.py", "screen.py", "sound.py", "screen.js", "serve.py", "certmaker.py", "client.py", "paths.py", "index.html", "setup.html", "themes.js", "effects.js", "glass.js", "icon.png",
+FILES = ("server.py", "phones.py", "screen.py", "com.py", "hdr.py", "sound.py", "screen.js", "serve.py", "certmaker.py", "client.py", "paths.py", "index.html", "setup.html", "themes.js", "effects.js", "glass.js", "icon.png",
          "theme-details.css", "wide.css")
 FAKES = ("pynput", "pynput.keyboard", "pynput.mouse", "pyperclip")
 MINE = ("server", "phones", "screen", "serve", "certmaker", "client", "paths")

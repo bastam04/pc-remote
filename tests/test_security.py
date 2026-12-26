@@ -78,7 +78,7 @@ class SecurityTests(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         shutil.copy(SERVER, self.dir)
-        for name in ("screen.py", "sound.py", "phones.py"):
+        for name in ("screen.py", "com.py", "hdr.py", "sound.py", "phones.py"):
             shutil.copy(SERVER.parent / name, self.dir)
         sys.path.insert(0, str(self.dir))
         self.addCleanup(sys.path.remove, str(self.dir))

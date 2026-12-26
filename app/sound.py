@@ -11,9 +11,9 @@ import ctypes
 import json
 import threading
 import time
-import uuid
 
 import screen
+from com import Guid, call
 
 RATE, FRAME = 48000, 4            # 16 bit stereo, so one frame is 4 bytes
 CHUNK = RATE // 50 * FRAME        # 20 ms in one message
@@ -23,13 +23,6 @@ NO_SOUND = "This PC has nothing to play sound on, so there is no sound to send."
 
 
 # ---- Windows ----
-class Guid(ctypes.Structure):
-    _fields_ = [("bytes", ctypes.c_ubyte * 16)]
-
-    def __init__(self, text):
-        super().__init__((ctypes.c_ubyte * 16)(*uuid.UUID(text).bytes_le))
-
-
 class WaveFormat(ctypes.Structure):
     _pack_ = 1
     _layout_ = "ms"
@@ -39,16 +32,6 @@ class WaveFormat(ctypes.Structure):
 
 ENUMERATOR, I_ENUMERATOR = "BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6"
 I_CLIENT, I_CAPTURE = "1CB9AD4C-DBFA-4c32-B178-C2F568A703B2", "C8ADBD64-E71E-48a0-A4DE-185C395CD317"
-
-
-def call(thing, number, *args):
-    """Call one function of a Windows object by its place in the object's table. Raises OSError when it fails."""
-    table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-    result = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *[type(a) if isinstance(a, ctypes._SimpleCData) else ctypes.c_void_p for a in args])(table[number])(
-        thing, *[a if isinstance(a, ctypes._SimpleCData) else ctypes.cast(a, ctypes.c_void_p) if a is not None else None for a in args])
-    if result < 0:
-        raise OSError(f"0x{result & 0xFFFFFFFF:08X}")
-    return result
 
 
 class Speakers:
