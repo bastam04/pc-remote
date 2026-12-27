@@ -610,6 +610,37 @@ class ScreenTests(unittest.TestCase):
         self.next(phone)
         self.user32.SetCursorPos.assert_called_with(1280, 720)
 
+    # ---- the pointer in the picture ----
+    def test_pointer_shows_after_touch_but_not_when_hidden(self):
+        arrow, own = 111, 222
+        # flags, the pointer Windows reports, the one that must be drawn
+        for flags, handle, drawn in ((1, own, own), (2, None, arrow), (2, own, own), (0, own, None), (0, None, None)):
+            user32, gdi32 = MagicMock(), MagicMock()
+
+            def cursor(where):
+                where._obj.flags, where._obj.hCursor = flags, handle
+                where._obj.pt.x, where._obj.pt.y = -960, 660  # the middle of the second monitor
+                return 1
+
+            def icon(shape, where):
+                where._obj.hbmMask = where._obj.hbmColor = 5
+                where._obj.xHotspot, where._obj.yHotspot = 3, 6
+                return 1
+
+            def size(bitmap, length, where):
+                where._obj.bmWidth = where._obj.bmHeight = 32
+                return 1
+
+            user32.GetCursorInfo.side_effect, user32.GetIconInfo.side_effect = cursor, icon
+            user32.LoadCursorW.return_value, gdi32.GetObjectW.side_effect = arrow, size
+            with patch.object(self.screen, "user32", user32), patch.object(self.screen, "gdi32", gdi32):
+                self.screen.draw_pointer(9, -1920, 120, .5, .5, 1920)
+            if drawn is None:
+                self.assertFalse(user32.DrawIconEx.called)
+            else:  # twice its size, and its tip still in the middle
+                user32.DrawIconEx.assert_called_once_with(9, 480 - 6, 270 - 12, drawn, 64, 64, 0, None, 3)
+                self.assertEqual(gdi32.DeleteObject.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

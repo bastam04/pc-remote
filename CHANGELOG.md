@@ -3,6 +3,8 @@
 ## 1.8.2
 
 - Autocorrect and word suggestions of the iPhone keyboard now work in the Screen tab too
+- Dragging in a zoomed picture works better. Press and hold until a ring shows around your finger, then slide. At the edge, the picture moves along
+- The mouse pointer no longer disappears from the picture after someone used touch, and it is easier to see
 
 ## 1.8.1
 

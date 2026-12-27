@@ -225,7 +225,7 @@ class Screen:
                     ok = gdi32.StretchBlt(memory, 0, 0, w, h, screen, left, top, mw, mh, 0x00CC0020)
                 if not ok:
                     raise OSError("the screen can't be read")
-                draw_pointer(memory, left, top, w / mw, h / mh)
+                draw_pointer(memory, left, top, w / mw, h / mh, max(w, h))
                 gdi32.GdiFlush()
                 return ctypes.string_at(bits, w * h * 4), w, h
             finally:
@@ -239,21 +239,26 @@ class Screen:
                     user32.ReleaseDC(None, screen)
 
 
-def draw_pointer(dc, left, top, kx, ky):
+def draw_pointer(dc, left, top, kx, ky, longest):
     """Put the mouse pointer into the picture, with its tip where it really is."""
+    # Windows takes the pointer away while someone uses touch or a pen (2). The phone still needs to see where it is.
+    # Without any flag a program hid it, like a video or a game, and then it stays hidden here too.
     cursor = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
-    if not user32.GetCursorInfo(ctypes.byref(cursor)) or not cursor.flags & 1:
+    if not user32.GetCursorInfo(ctypes.byref(cursor)) or not cursor.flags & 3:
         return
+    shape = cursor.hCursor or user32.LoadCursorW(None, 32512)  # the normal arrow
     icon = ICONINFO()
-    if not user32.GetIconInfo(cursor.hCursor, ctypes.byref(icon)):
+    if not user32.GetIconInfo(shape, ctypes.byref(icon)):
         return
     try:
         size = BITMAP()
         gdi32.GetObjectW(icon.hbmColor or icon.hbmMask, ctypes.sizeof(size), ctypes.byref(size))
         width, height = size.bmWidth, size.bmHeight if icon.hbmColor else size.bmHeight // 2
-        x = round((cursor.pt.x - left) * kx - icon.xHotspot * kx)
-        y = round((cursor.pt.y - top) * ky - icon.yHotspot * ky)
-        user32.DrawIconEx(dc, x, y, cursor.hCursor, max(1, round(width * kx)), max(1, round(height * ky)), 0, None, 3)
+        # Bigger than on the PC, or it would only be a dot on a small phone
+        k = max(kx, longest / 960)
+        x = round((cursor.pt.x - left) * kx - icon.xHotspot * k)
+        y = round((cursor.pt.y - top) * ky - icon.yHotspot * k)
+        user32.DrawIconEx(dc, x, y, shape, max(1, round(width * k)), max(1, round(height * k)), 0, None, 3)
     finally:  # GetIconInfo makes copies of the two bitmaps, which are ours to delete
         for bitmap in (icon.hbmMask, icon.hbmColor):
             if bitmap:

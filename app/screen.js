@@ -8,6 +8,9 @@
     #scstage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--solid, var(--pad)); border-radius: var(--radius); touch-action: none; }
     #scstage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
     #scstage.stale canvas { opacity: .3; }
+    /* Around the finger while it drags, because an iPhone can't vibrate for a web page */
+    #scgrab { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .65), inset 0 0 0 2px rgba(0, 0, 0, .65); pointer-events: none; }
+    #scgrab[hidden] { display: none; }
     #scmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; pointer-events: none; }
     #scmsg span { max-width: 320px; padding: 6px 12px; border-radius: 12px; background: var(--solid, var(--pad)); color: var(--pad-text, var(--text)); font-size: 14px; line-height: 1.4; }
     #scmsg span:empty { display: none; }
@@ -38,8 +41,8 @@
   const stage = document.createElement("div");
   stage.id = "scstage";
   stage.className = "stale";
-  stage.innerHTML = '<canvas></canvas><div id="scmsg" aria-live="polite"><span></span></div>';
-  const canvas = stage.querySelector("canvas"), context = canvas.getContext("2d"), message = stage.querySelector("span");
+  stage.innerHTML = '<canvas></canvas><div id="scgrab" hidden></div><div id="scmsg" aria-live="polite"><span></span></div>';
+  const canvas = stage.querySelector("canvas"), context = canvas.getContext("2d"), message = stage.querySelector("span"), ring = stage.querySelector("#scgrab");
   const tools = document.createElement("div");
   tools.id = "sctools";
   const box = document.createElement("textarea");
@@ -427,9 +430,10 @@
   // ---------- touch on the picture ----------
   // Like the touchpad, every event looks at all fingers again, by position, so a lost event does no harm.
   let fingers = new Map(), active = [], most = 0, travel = 0, startT = 0, last = null, start = null;
-  let holdTimer = null, dragger = null, moveTo = null, moveFrame = 0;
+  let holdTimer = null, dragger = null, moveTo = null, moveFrame = 0, edgeFrame = 0;
   let lastTap = { when: 0 };
   let two = null, scrollPx = 0, scrollFrame = 0;
+  let stale = false; // the fingers on the glass belong to a touch that was cut off, so they do nothing any more
 
   // A point of the view as a point of the PC monitor. null when it is beside the picture.
   function onPc(p, clamp) {
@@ -447,8 +451,33 @@
     clearTimeout(holdTimer);
     if (dragger === null) return;
     dragger = null;
+    ring.hidden = true;
     if (moveTo) goNow(moveTo);
     send({ type: "mouse_up", button: "left" });
+  }
+  const circle = (f) => { ring.style.transform = `translate(${f.x}px, ${f.y}px)`; ring.hidden = false; };
+  // While something is dragged in a zoomed picture, a finger near the edge moves the picture along
+  function edge() {
+    if (edgeFrame) return;
+    let before = performance.now();
+    const step = (now) => {
+      const f = fingers.get(dragger !== null ? dragger : dragHeld && active.length === 1 ? active[0] : null);
+      edgeFrame = 0;
+      if (!f || !picture || !live || zoom <= 1.01) return;
+      const dt = Math.min(50, now - before), r = place(), near = 40;
+      before = now;
+      // From -1 at one edge to 1 at the other, and 0 in between
+      const push = (at, size) => Math.max(-1, Math.min(0, at / near - 1)) + Math.min(1, Math.max(0, 1 - (size - at) / near));
+      const x = push(f.x, width), y = push(f.y, height);
+      if (travel >= 10 && (x || y)) {
+        cx += x * dt * .5 / r.w;
+        cy += y * dt * .5 / r.h;
+        draw();
+        go(onPc(f, true));
+      }
+      edgeFrame = requestAnimationFrame(step);
+    };
+    edgeFrame = requestAnimationFrame(step);
   }
   function forget() {
     endDrag();
@@ -456,6 +485,7 @@
     active = [];
     two = moveTo = null;
     scrollPx = 0;
+    stale = true;
   }
   const look = (e) => {
     const now = performance.now(), seen = new Map(), at = canvas.getBoundingClientRect();
@@ -505,15 +535,17 @@
     startT = Date.now();
     start = list[0][1];
     const id = list[0][0];
-    // Press and hold for half a second without moving to start a drag
+    // Press and hold for a moment without moving to start a drag
     holdTimer = setTimeout(() => {
       const at = onPc(start);
       if (travel >= 10 || most !== 1 || dragHeld || !at || !live) return;
       dragger = id;
       goNow(at);
       send({ type: "mouse_down", button: "left" });
+      circle(start);
+      edge();
       if (navigator.vibrate) navigator.vibrate(20);
-    }, 500);
+    }, 400);
   }
   function finish() {
     clearTimeout(holdTimer);
@@ -534,7 +566,11 @@
   const onTouch = (e) => {
     e.preventDefault(); // also keeps the phone keyboard open
     if (!live) return;
-    if (e.type === "touchstart") box.value = prev = ""; // a click moves the cursor, so start the typed text fresh
+    if (e.type === "touchstart") {
+      stale = false;
+      box.value = prev = ""; // a click moves the cursor, so start the typed text fresh
+    }
+    if (stale) return;
     const list = look(e), ids = list.map(([id]) => id);
     if (ids.length !== active.length || ids.some((id) => !active.includes(id))) {
       // Fingers came or went. Start from where they are now, so nothing jumps.
@@ -556,15 +592,20 @@
     if (!ids.length) return;
     if (dragger !== null) {
       const f = fingers.get(dragger);
-      if (f) go(onPc(f, true));
+      if (!f) return;
+      travel = Math.max(travel, Math.hypot(f.x - start.x, f.y - start.y));
+      circle(f);
+      if (travel < 4) return; // only a tremble, which must not move anything on the PC
+      go(onPc(f, true));
       return;
     }
     const c = center(list), dx = c.x - last.x, dy = c.y - last.y;
     if (ids.length === 1 && (most === 1 || (zoom > 1.01 && two && two.mode === "view"))) { // also the finger that stays after a pinch
-      travel += Math.abs(dx) + Math.abs(dy);
+      // How far from the start, and not the whole way, because a resting finger always trembles a little
+      travel = Math.max(travel, Math.hypot(c.x - start.x, c.y - start.y));
       last = c;
       if (travel < 10) return;
-      if (zoom > 1.01) {
+      if (zoom > 1.01 && !(dragHeld && most === 1)) {
         const r = place();
         cx -= dx / r.w;
         cy -= dy / r.h;
@@ -572,6 +613,7 @@
       } else {
         const at = onPc(c, true);
         if (at) go(at);
+        if (dragHeld) edge();
       }
     } else if (ids.length > 1 && two) {
       const moved = Math.hypot(c.x - two.c.x, c.y - two.c.y), apart = Math.abs(spread(list) - two.d);
