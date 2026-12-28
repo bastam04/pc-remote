@@ -620,7 +620,7 @@
       if (!two.mode) {
         if (moved < 12 && apart < 20) { last = c; return; } // still could be a two finger tap
         travel = 10;
-        if (zoom > 1.01 || apart > moved) two.mode = "view";
+        if (apart > moved) two.mode = "view"; // also in a zoomed picture, where one finger moves the picture
         else {
           two.mode = "scroll";
           const at = onPc(two.c);
