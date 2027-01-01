@@ -4,7 +4,7 @@ anyio==4.16.0
 cffi==2.1.1
 click==8.5.1
 cryptography==51.0.1
-fastapi==0.168.4
+fastapi==0.170.1
 h11==0.16.0
 idna==3.22
 pillow==13.0.0
