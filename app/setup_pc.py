@@ -27,7 +27,7 @@ DONE = DATA / "setup-done"  # made last, so a setup that stopped halfway starts 
 moved = None  # where uninstall put the running program
 
 # The only files that are ever deleted. OLD is from versions that used .bat files.
-FILES = """setup-done screen-on phones.json phones.json.new token.txt pair.json pair.json.new server.log server.old.log updates-off updates-automatic update-told update-done PC-Remote-update.part allowed_hosts.txt certs/ca.crt certs/server.crt
+FILES = """setup-done screen-on sign-place phones.json phones.json.new token.txt pair.json pair.json.new server.log server.old.log updates-off updates-automatic update-told update-done PC-Remote-update.part allowed_hosts.txt certs/ca.crt certs/server.crt
 certs/server.key certs/server.new certs/ca.crt.new certs/server.crt.new""".split()
 OLD = "server.py client.py certmaker.py pair.py tray.py autostart.py index.html setup.html requirements.txt".split()
 

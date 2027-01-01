@@ -128,6 +128,7 @@ class ScreenTests(unittest.TestCase):
         cls.screen = cls.s.screen
         cls.sound = cls.s.sound
         cls.sound.SOURCE = FakeSpeakers
+        cls.RealSign = cls.screen.Sign
         cls.screen.Sign = FakeSign
         cls.user32 = cls.screen.user32 = MagicMock()
         cls.quiet = contextlib.redirect_stdout(io.StringIO())
@@ -372,6 +373,71 @@ class ScreenTests(unittest.TestCase):
         time.sleep(.05)
         self.screen.set_on(True)  # turned on again at the PC
         self.until(ws, "frame")
+
+    def test_the_sign_can_be_dragged_but_not_off_the_screen(self):
+        screen, user32 = self.screen, self.user32
+        main, left = (0, 0, 2560, 1392), (-1920, 120, 0, 1152)
+        at = [0, 0]  # where the window is
+        self.addCleanup(user32.reset_mock, return_value=True, side_effect=True)
+
+        def monitor(point, otherwise):
+            for n, (l, t, r, b) in enumerate((main, left), 1):
+                if l <= point.x < r and t <= point.y < b:
+                    return n
+            return 1 if otherwise else 0
+
+        def fill(rect, box):
+            rect.left, rect.top, rect.right, rect.bottom = box
+
+        user32.MonitorFromPoint.side_effect = monitor
+        user32.GetMonitorInfoW.side_effect = lambda m, info: fill(info._obj.rcWork, (main, left)[m - 1]) or True
+        user32.GetWindowRect.side_effect = lambda h, r: fill(r._obj, (at[0], at[1], at[0] + 376, at[1] + 48))
+        user32.SetWindowPos.side_effect = lambda h, after, x, y, *rest: at.__setitem__(slice(None), (x, y))
+        user32.SystemParametersInfoW.side_effect = lambda a, b, area, c: fill(area._obj, main)
+        stops = []
+
+        def make():
+            sign = self.RealSign(lambda: stops.append(1))
+            sign.hwnd, sign.k, sign.size, sign.button = 7, 1, (376, 48), screen.wintypes.RECT(298, 8, 368, 40)
+            user32.ReleaseCapture.side_effect = sign.drop  # Windows answers with WM_CAPTURECHANGED
+            sign.place()
+            return sign
+
+        def drag(sign, x, y):
+            sign.press(20, 20)
+            sign.move(20 + x - at[0], 20 + y - at[1], 1)
+            sign.release(20, 20)
+
+        screen.PLACE.unlink(missing_ok=True)
+        self.addCleanup(screen.PLACE.unlink, missing_ok=True)
+        sign = make()
+        self.assertEqual(at, [2168, 1328])
+        sign.press(20, 20), sign.move(22, 21, 1), sign.release(22, 21)  # a click is not a drag
+        self.assertEqual((at, screen.PLACE.exists()), ([2168, 1328], False))
+        drag(sign, 500, 300)
+        sign.place()  # the timer leaves it there
+        self.assertEqual(at, [500, 300])
+        sign.move(200, 30, 0)  # not held any more
+        self.assertEqual(at, [500, 300])
+        drag(sign, 1200, 9000)  # never below the edge
+        sign = make()
+        self.assertEqual(at, [1200, 1344])
+        drag(sign, -1500, 500)  # another monitor
+        sign = make()
+        self.assertEqual(at, [-1500, 500])
+        sign.press(20, 20), sign.move(60, 20, 1), sign.move(90, 20, 0)  # the button came up unseen
+        self.assertEqual((at, sign.held), ([-1460, 500], None))
+        # Stop needs a whole click on the button
+        sign.press(20, 20), sign.release(310, 20)
+        sign.press(310, 20), sign.move(20, 20, 1), sign.release(20, 20)
+        self.assertEqual((stops, at), ([], [-1460, 500]))
+        sign.press(310, 20), sign.release(311, 21)
+        self.assertEqual(stops, [1])
+        # A monitor that is gone, or a broken file: back to the corner
+        for text in ("9000 9000", "-99999999999999 4", "1", "a b", "", "\u00e9 1"):
+            screen.PLACE.write_text(text, "utf-8")
+            make()
+            self.assertEqual(at, [2168, 1328], text)
 
     def test_a_slow_sign_does_not_hold_up_the_mouse(self):
         phone = self.open("/ws")

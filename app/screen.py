@@ -21,6 +21,7 @@ import hdr
 from paths import DATA
 
 SWITCH = DATA / "screen-on"  # the file is the switch. Only the PC writes it.
+PLACE = DATA / "sign-place"  # where someone dragged the sign to
 # (longest side of the picture, JPEG quality), from a slow connection to a fast one
 LEVELS = [(640, 40), (800, 45), (1024, 50), (1280, 55), (1280, 70), (1600, 72), (1920, 75)]
 START_LEVEL = 3
@@ -120,6 +121,10 @@ if sys.platform == "win32":
     declare(user32, "PostMessageW", B, H, U, wintypes.WPARAM, wintypes.LPARAM)
     declare(user32, "PostQuitMessage", None, I)
     declare(user32, "SetTimer", H, H, H, U, P)
+    declare(user32, "SetCapture", H, H)
+    declare(user32, "ReleaseCapture", B)
+    declare(user32, "GetWindowRect", B, H, P)
+    declare(user32, "SetCursor", H, H)
     declare(user32, "BeginPaint", H, H, P)
     declare(user32, "EndPaint", B, H, P)
     declare(user32, "InvalidateRect", B, H, P, B)
@@ -298,6 +303,24 @@ SIGN_TEXT, SIGN_SOUND = "Your phone can see this screen", "Your phone sees and h
 signs = {}  # window -> Sign
 
 
+def read_place():
+    try:
+        x, y = (int(n) for n in PLACE.read_text("ascii").split())
+    except (OSError, ValueError):
+        return None
+    return (x, y) if max(abs(x), abs(y)) < 100_000 else None
+
+
+def save_place(x, y):
+    with contextlib.suppress(OSError):
+        PLACE.write_text(f"{x} {y}", "ascii")
+
+
+def keep_inside(x, y, w, h, area):
+    """Nobody can push a part of the sign off the screen."""
+    return max(area.left, min(x, area.right - w)), max(area.top, min(y, area.bottom - h))
+
+
 def window_message(hwnd, msg, wparam, lparam):
     sign = signs.get(hwnd)
     try:
@@ -306,11 +329,17 @@ def window_message(hwnd, msg, wparam, lparam):
             return 0
         if msg == 0x0021:  # WM_MOUSEACTIVATE: a click must not take the keyboard away from the app in use
             return 3
-        if sign and msg == 0x0202:  # left button up
+        if sign and msg in (0x0201, 0x0200, 0x0202):  # left button down, mouse move, left button up
             x, y = ctypes.c_short(lparam & 0xFFFF).value, ctypes.c_short(lparam >> 16 & 0xFFFF).value
-            r = sign.button
-            if r.left <= x < r.right and r.top <= y < r.bottom:
-                sign.stop()
+            if msg == 0x0201:
+                sign.press(x, y)
+            elif msg == 0x0202:
+                sign.release(x, y)
+            else:
+                sign.move(x, y, wparam & 1)
+            return 0
+        if sign and msg == 0x0215:  # WM_CAPTURECHANGED: the drag is over, also when Windows ends it
+            sign.drop()
             return 0
         if sign and msg in (0x0113, 0x007E):  # WM_TIMER, WM_DISPLAYCHANGE: stay on top and on the main monitor
             sign.place()
@@ -338,6 +367,9 @@ class Sign:
         self.on_stop, self.hwnd, self.thread = on_stop, None, None
         self.lost, self.cancelled = 0, False
         self.ready = threading.Event()
+        self.spot = read_place()  # None: the usual corner
+        self.held = None          # where the mouse took hold of the sign
+        self.dragging = self.on_button = False
 
     def show(self):
         """True once the sign is on the screen."""
@@ -374,13 +406,12 @@ class Sign:
 
     def make(self):
         instance = kernel32.GetModuleHandleW(None)
-        cls = WNDCLASS(lpfnWndProc=window_proc, hInstance=instance, hCursor=user32.LoadCursorW(None, 32512),
-                       lpszClassName="PCRemoteScreenSign")
+        cls = WNDCLASS(lpfnWndProc=window_proc, hInstance=instance, lpszClassName="PCRemoteScreenSign")
         user32.RegisterClassW(ctypes.byref(cls))  # fails harmlessly the second time
         self.k = user32.GetDpiForSystem() / 96
         px = lambda n: round(n * self.k)
-        w, h = px(376), px(48)
-        x, y = self.corner()
+        w, h = self.size = px(376), px(48)
+        x, y = self.where()
         self.button = wintypes.RECT(w - px(78), px(8), w - px(8), h - px(8))
         # on top, not in the taskbar, never active
         hwnd = user32.CreateWindowExW(0x08000088, "PCRemoteScreenSign", SIGN_TEXT, 0x80000000,
@@ -402,8 +433,64 @@ class Sign:
         user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)
         return area.right - round(392 * self.k), area.bottom - round(64 * self.k)
 
+    def where(self):
+        """Where someone dragged it to, or the corner if that monitor is gone."""
+        if self.spot:
+            (x, y), (w, h) = self.spot, self.size
+            area = self.work_area(x + w // 2, y + h // 2, 0)
+            if area:
+                return keep_inside(x, y, w, h, area)
+        return self.corner()
+
+    def work_area(self, x, y, otherwise):
+        """The monitor at this point without its taskbar. otherwise: 0 for none, 2 for the nearest one."""
+        monitor = user32.MonitorFromPoint(wintypes.POINT(x, y), otherwise)
+        info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+        return info.rcWork if monitor and user32.GetMonitorInfoW(monitor, ctypes.byref(info)) else None
+
+    def over_button(self, x, y):
+        r = self.button
+        return r.left <= x < r.right and r.top <= y < r.bottom
+
+    def press(self, x, y):
+        self.on_button = self.over_button(x, y)
+        if not self.on_button:
+            self.held = x, y
+            user32.SetCapture(self.hwnd)  # so a quick mouse doesn't lose the sign
+
+    def move(self, x, y, down):
+        # four arrows where the sign can be moved, the normal arrow on the button
+        user32.SetCursor(user32.LoadCursorW(None, 32512 if self.over_button(x, y) and not self.held else 32646))
+        if not self.held:
+            return
+        if not down:  # the button came up somewhere else
+            user32.ReleaseCapture()
+            return
+        dx, dy = x - self.held[0], y - self.held[1]
+        if not self.dragging and max(abs(dx), abs(dy)) < 4 * self.k:
+            return  # only a click
+        self.dragging = True
+        now = wintypes.RECT()
+        user32.GetWindowRect(self.hwnd, ctypes.byref(now))
+        area = self.work_area(now.left + x, now.top + y, 2)
+        if area:
+            self.spot = keep_inside(now.left + dx, now.top + dy, *self.size, area)
+            user32.SetWindowPos(self.hwnd, -1, *self.spot, 0, 0, 0x11)
+
+    def release(self, x, y):
+        if self.held:
+            user32.ReleaseCapture()
+        elif self.on_button and self.over_button(x, y):
+            self.stop()
+        self.on_button = False
+
+    def drop(self):
+        if self.dragging:
+            save_place(*self.spot)
+        self.held, self.dragging = None, False
+
     def place(self):
-        x, y = self.corner()
+        x, y = self.where()
         user32.SetWindowPos(self.hwnd, -1, x, y, 0, 0, 0x11)
         # A sign that is on no monitor for a few seconds is a sign nobody can see
         self.lost = 0 if user32.MonitorFromWindow(self.hwnd, 0) else self.lost + 1

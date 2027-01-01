@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.3
+
+- The sign on the PC that tells you a phone is watching can be moved. Drag it with the mouse, or press and hold it on the phone and slide. It stays where you put it, and it can't leave the screen
+
 ## 1.8.2
 
 - Autocorrect and word suggestions of the iPhone keyboard now work in the Screen tab too
