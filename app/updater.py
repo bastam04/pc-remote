@@ -15,7 +15,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 import setup_pc
-from paths import DATA, FROZEN
+from paths import CHANGELOG, DATA, FROZEN
 
 REPO = "bastam04/pc-remote"
 FILE = "PC-Remote.exe"
@@ -33,11 +33,32 @@ TOLD = DATA / "update-told"  # the version the tray icon already told the user a
 
 
 class Update:
-    def __init__(self, number, size, sha256):
-        self.number, self.size, self.sha256 = number, size, sha256
+    def __init__(self, number, size, sha256, notes=()):
+        self.number, self.size, self.sha256, self.notes = number, size, sha256, notes
         self.name = ".".join(map(str, number))
         self.url = f"https://github.com/{REPO}/releases/download/v{self.name}/{FILE}"
-        self.page = f"https://github.com/{REPO}/releases/tag/v{self.name}"
+
+
+def read_notes(text):
+    """The points of a changelog, as plain text. The window only ever shows them as words."""
+    if not isinstance(text, str):
+        return []
+    points = [re.sub(r"\*\*|`", "", line.strip()[2:]) for line in text[:20_000].lstrip("\ufeff").splitlines() if line.strip().startswith("- ")]
+    return [p for p in ("".join(c for c in point if c.isprintable())[:600].strip() for point in points) if p][:40]
+
+
+def whats_new(after, until):
+    """[(version, points)] from the changelog inside this program, newest first. For the versions after one, until another."""
+    try:
+        parts = re.split(r"(?m)^## ", CHANGELOG.read_text("utf-8"))[1:]
+    except (OSError, ValueError):
+        return []
+    found = []
+    for part in parts:
+        name = re.match(r"(\d{1,5})\.(\d{1,5})\.(\d{1,5})\s", part)
+        if name and after < tuple(map(int, name.groups())) <= until:
+            found.append((name[0].strip(), read_notes(part)))
+    return [f for f in found if f[1]]
 
 
 def is_on():
@@ -95,7 +116,7 @@ def read(release):
         for file in release["assets"]:
             sha256 = re.fullmatch(r"sha256:([0-9a-f]{64})", file.get("digest") or "")
             if file["name"] == FILE and sha256 and 0 < file["size"] <= BIGGEST:
-                return Update(tuple(map(int, tag.groups())), file["size"], sha256[1])
+                return Update(tuple(map(int, tag.groups())), file["size"], sha256[1], read_notes(release.get("body")))
     except (KeyError, TypeError, AttributeError):
         pass
     return None

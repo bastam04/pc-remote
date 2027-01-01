@@ -72,6 +72,30 @@ class UpdaterTests(unittest.TestCase):
         self.release = self.make("v1.10.0", NEW)  # ten is more than eight, also when it is text
         self.assertEqual(self.u.find().number, (1, 10, 0))
 
+    def test_what_is_new_is_only_plain_words(self):
+        body = "\ufeff- **Sound** in `Screen`\r\n- \u202eback\x1b[31m\r\n\r\nSHA-256: `00`\r\n- \r\n- " + "x" * 5000
+        self.release = self.make("v1.8.0", NEW, body=body)
+        self.assertEqual(self.u.find().notes, ["Sound in Screen", "back[31m", "x" * 600])
+        self.release = self.make("v1.8.0", NEW, body="- a\n" * 90_000)
+        self.assertEqual(len(self.u.find().notes), 40)
+        for body in (None, 5, [], {"a": 1}, ""):  # the update itself still works
+            self.release = self.make("v1.8.0", NEW, body=body)
+            self.assertEqual(self.u.find().notes, [])
+
+    def test_what_is_new_covers_every_skipped_version(self):
+        log = self.data / "log.md"
+        log.write_text("# Changelog\n\n## 1.10.0\n\n- d\n\n## 1.9.0\n\n- c\n- c2\n\n## 1.8.0\n\n- b\n\n## 1.7.0\n\n- a\n")
+        self.u.CHANGELOG = log
+        self.assertEqual(self.u.whats_new((1, 7, 0), (1, 9, 0)), [("1.9.0", ["c", "c2"]), ("1.8.0", ["b"])])
+        self.assertEqual(self.u.whats_new((1, 9, 0), (1, 9, 0)), [])
+        log.write_bytes(b"\xff\xfe")
+        self.assertEqual(self.u.whats_new((), (9, 9, 9)), [])
+        log.unlink()
+        self.assertEqual(self.u.whats_new((), (9, 9, 9)), [])
+
+    def test_the_changelog_has_something_to_say_about_its_latest_version(self):
+        self.assertTrue(self.u.whats_new((), (99999, 0, 0))[0][1])
+
     def test_a_version_that_is_just_installing_itself_does_not_offer_itself(self):
         self.running.write_bytes(NEW)
         self.assertIsNone(self.u.find())

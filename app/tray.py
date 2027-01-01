@@ -174,7 +174,7 @@ def main():
         icon.visible = True
         done = updater.just_done()
         if done:
-            show_message("Your phones stay paired.", f"PC Remote was updated to {done}")
+            show_message("Open PC Remote and select Updates to see what is new.", f"PC Remote was updated to {done}")
         threading.Thread(target=watch, args=(icon,), daemon=True).start()
         threading.Thread(target=updater.watch, args=(stop_watch, tell_update, in_use), daemon=True).start()
 

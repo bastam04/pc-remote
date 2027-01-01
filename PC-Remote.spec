@@ -11,7 +11,7 @@ a = Analysis(
     ["app/launcher.py"],
     pathex=["app"],
     datas=[("app/index.html", "."), ("app/setup.html", "."),
-           ("app/themes.js", "."), ("app/effects.js", "."), ("app/glass.js", "."), ("app/icon.png", "."), ("app/theme-details.css", "."), ("app/screen.js", "."), ("app/wide.css", ".")],
+           ("app/themes.js", "."), ("app/effects.js", "."), ("app/glass.js", "."), ("app/icon.png", "."), ("app/theme-details.css", "."), ("app/screen.js", "."), ("app/wide.css", "."), ("CHANGELOG.md", ".")],
     hiddenimports=["server", "serve", "tray", "pair", "setup_pc", "one_window", "client", "certmaker", "paths", "phones", "screen", "com", "hdr", "sound", "updater", "pystray._win32",
                    "pynput.keyboard._win32", "pynput.mouse._win32", *collect_submodules("uvicorn"),
                    *collect_submodules("websockets")],

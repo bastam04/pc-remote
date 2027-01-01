@@ -73,6 +73,7 @@ class Window:
         self.root.geometry(f"{w}x{h}+{x}+{max(0, y)}")
         self.c = tk.Canvas(self.root, width=w, height=h, bg=BG, highlightthickness=0)
         self.c.pack()
+        self.widget = None  # the list of what is new
         self.images, self.jobs, self.screen, self.primary = [], queue.Queue(), None, None
         self.status = None  # not known yet
         self.skip_update = False
@@ -127,6 +128,9 @@ class Window:
             self.shown_at = time.perf_counter()
         self.screen, self.primary, self.knobs = name, None, {}
         self.c.delete("all")
+        if self.widget:
+            self.widget.destroy()
+            self.widget = None
         self.c.configure(cursor="")
         self.images.clear()
 
@@ -168,6 +172,37 @@ class Window:
         self.c.itemconfigure(item, tags=f"l{y}")
         self.text(y, label, 14, color, tag=f"l{y}")
         self.clickable(f"l{y}", action)
+
+    def notes(self, y, bottom, versions):
+        """What is new, as [(heading, points)]. It scrolls when it is longer than the room for it."""
+        t = self.tk.Text(self.c, bg=BG, fg=TEXT, font=("Segoe UI", -self.px(15)), wrap="word", bd=0, highlightthickness=0, padx=0, pady=0,
+                         cursor="arrow", takefocus=0, selectbackground=BG, selectforeground=TEXT, inactiveselectbackground=BG)
+        t.tag_configure("heading", font=("Segoe UI Semibold", -self.px(17)), spacing3=self.px(6))
+        t.tag_configure("later", spacing1=self.px(12))
+        t.tag_configure("point", lmargin1=0, lmargin2=self.px(16), spacing3=self.px(8), tabs=self.px(16))
+        for i, (heading, points) in enumerate(versions):
+            if heading:
+                t.insert("end", heading + "\n", ("heading", "later") if i else "heading")
+            for point in points:
+                t.insert("end", f"\u2022\t{point}\n", "point")
+        t.delete("end-2c", "end")  # the last line break, which would leave an empty line to scroll to
+        t.configure(state="disabled")
+        t.bind("<Button-1>", lambda e: "break")  # no selecting, only reading
+        t.bind("<B1-Motion>", lambda e: "break")
+        room = self.px(bottom - y)
+        bar = self.c.create_rectangle(0, 0, 0, 0, fill="#48484a", width=0)
+
+        def moved(first, last):
+            first, last = float(first), float(last)
+            x = self.px(W - 24)
+            shown = last - first < .999
+            self.c.coords(bar, x, self.px(y) + room * first, x + self.px(4), self.px(y) + room * last)
+            self.c.itemconfigure(bar, state="normal" if shown else "hidden")
+        t.configure(yscrollcommand=moved)
+        for key, step in (("<Up>", -1), ("<Down>", 1), ("<Prior>", -8), ("<Next>", 8)):
+            self.root.bind(key, lambda e, step=step: t.winfo_exists() and t.yview_scroll(step, "units"))
+        self.c.create_window(self.px(36), self.px(y), window=t, anchor="nw", width=self.px(W - 72), height=room)
+        self.widget = t
 
     def switch(self, y, label, on, action):
         tag = f"s{y}"
@@ -354,6 +389,33 @@ class Window:
             self.home()
 
     def updates(self):
+        if not self.update:
+            self.update_settings()
+            return
+        self.show("update")
+        self.text(44, f"Update to {self.update.name}", 26, bold=True)
+        self.text(86, "Your phones stay paired.", 16, MUTED)
+        self.notes(132, 416, [("What's new", self.update.notes or ["Nobody wrote down what is new in this version."])])
+        self.button(436, "Update", self.download, BLUE, main=True)
+        self.button(500, "Not now", self.home)
+        self.link(588, "Update settings", self.update_settings)
+
+    def read_news(self):
+        """What is new in the version that is installed."""
+        import updater
+        now = updater.installed()
+        self.show("news")
+        self.text(44, "What's new", 26, bold=True)
+        self.notes(104, 486, self.news(now))
+        self.button(506, "Back", self.updates, main=True)
+
+    @staticmethod
+    def news(now, before=None):
+        """Everything since the version from before, or only this version."""
+        import updater
+        return [(f"Version {name}", points) for name, points in updater.whats_new(before or (), now) if before or name == ".".join(map(str, now))]
+
+    def update_settings(self):
         import setup_pc
         import updater
         self.show("updates")
@@ -365,9 +427,11 @@ class Window:
         self.switch(204, "Install them automatically", updater.is_automatic(), self.flip_automatic)
         self.text(280, "PC Remote only asks GitHub which version is the latest. Automatic updates wait until no phone is connected.", 14, MUTED)
         if self.update:
-            self.link(390, "What's new", lambda: os.startfile(self.update.page), "#4da3ff")
-            self.button(436, f"Update to {self.update.name}", self.download, BLUE, main=True)
-        elif setup_pc.FROZEN:
+            self.button(500, "Back", self.updates)
+            return
+        if setup_pc.FROZEN:
+            if self.news(updater.installed()):
+                self.link(390, "What's new", self.read_news, "#4da3ff")
             self.button(436, "Check now", self.check_now, BLUE, main=True)
         self.button(500, "Back", self.home)
 
@@ -420,14 +484,24 @@ class Window:
     def install(self):
         import setup_pc
         if setup_pc.is_update():
-            self.set_up(then=self.updated)
+            before = setup_pc.version(setup_pc.EXE)[:3]
+            self.set_up(then=lambda: self.updated(before))
         else:
             self.home()
 
-    def updated(self):
+    def updated(self, before):
         import setup_pc
-        name = ".".join(map(str, setup_pc.version(sys.executable)[:3]))
+        now = setup_pc.version(sys.executable)[:3]
+        name = ".".join(map(str, now))
+        news = self.news(now, before if any(before) else None)
         self.show("updated")
+        if news:
+            self.picture(32, icon_image(self.px(64)))
+            self.text(108, "PC Remote is up to date", 26, bold=True)
+            self.text(148, "Your phones connect again by themselves.", 16, MUTED)
+            self.notes(196, 486, news)
+            self.button(506, "Done", self.root.destroy, BLUE, main=True)
+            return
         self.picture(150, icon_image(self.px(104)))
         self.text(290, "PC Remote is up to date", 26, bold=True)
         self.text(336, f"This is version {name}. Your phones connect again by themselves.", 16, MUTED)

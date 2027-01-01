@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.4
+
+- PC Remote now shows what is new before you install an update, and again after it. You can also read it later: open **Updates** and select **What's new**
+
 ## 1.8.3
 
 - The sign on the PC that tells you a phone is watching can be moved. Drag it with the mouse, or press and hold it on the phone and slide. It stays where you put it, and it can't leave the screen
