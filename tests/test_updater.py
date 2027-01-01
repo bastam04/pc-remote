@@ -88,6 +88,7 @@ class UpdaterTests(unittest.TestCase):
         self.u.CHANGELOG = log
         self.assertEqual(self.u.whats_new((1, 7, 0), (1, 9, 0)), [("1.9.0", ["c", "c2"]), ("1.8.0", ["b"])])
         self.assertEqual(self.u.whats_new((1, 9, 0), (1, 9, 0)), [])
+        self.assertEqual([v for v, _ in self.u.whats_new((0,), (1, 9, 0))], ["1.9.0", "1.8.0", "1.7.0"])
         log.write_bytes(b"\xff\xfe")
         self.assertEqual(self.u.whats_new((), (9, 9, 9)), [])
         log.unlink()

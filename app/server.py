@@ -20,7 +20,7 @@ import time
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from pynput.keyboard import Controller, Key, KeyCode
 from pynput.mouse import Controller as MouseController, Button
 import pyperclip
@@ -670,25 +670,27 @@ async def remove_phone(request: Request):
 
 
 PARTS = {"screen.js": "text/javascript", "themes.js": "text/javascript", "effects.js": "text/javascript", "glass.js": "text/javascript", "icon.png": "image/png", "theme-details.css": "text/css", "wide.css": "text/css"}
+# Read once, at the start. The .exe unpacks these to the temp folder, and a cleanup there must not break the page.
+PAGES = {name: (RES / name).read_bytes() for name in ("index.html", "setup.html", *PARTS) if (RES / name).exists()}
 
 
 @app.get("/{name}")
 def part(name: str):
     """The files index.html loads. Only these names exist."""
-    if name not in PARTS:
+    if name not in PARTS or name not in PAGES:
         return Response(status_code=404)
-    return FileResponse(RES / name, media_type=PARTS[name], headers={"Cache-Control": "no-store"})
+    return Response(PAGES[name], media_type=PARTS[name], headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
 def index():
-    return FileResponse(RES / "index.html", headers={"Cache-Control": "no-store"})
+    return Response(PAGES["index.html"], media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 # ---- what the browser may do with our pages ----
 def inline_scripts(page):
     """The fingerprint of each script inside a page. The browser refuses to run any other one."""
-    text = (RES / page).read_text(encoding="utf-8")
+    text = PAGES[page].decode().replace("\r\n", "\n")  # browsers count a line break as one character
     return " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()}'"
                     for code in re.findall(r"<script>(.*?)</script>", text, re.S))
 
@@ -725,5 +727,5 @@ class SafePages:
         await self.app(scope, receive, send_more)
 
 
-if (RES / "index.html").exists():  # the tests load this file alone
+if "index.html" in PAGES:  # the tests load this file alone
     app.add_middleware(SafePages, page="index.html", connect="{ws}://{host}")

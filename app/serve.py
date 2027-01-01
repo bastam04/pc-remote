@@ -11,11 +11,11 @@ import time
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import certmaker
 import client
-from paths import DATA, RES
+from paths import DATA
 
 NOCACHE = {"Cache-Control": "no-store"}
 
@@ -45,7 +45,8 @@ async def only_while_pairing(request: Request, call_next):
 
 @setup_app.get("/")
 def setup_page():
-    return FileResponse(RES / "setup.html", headers=NOCACHE)
+    from server import PAGES
+    return HTMLResponse(PAGES["setup.html"], headers=NOCACHE)
 
 
 @setup_app.get("/info")

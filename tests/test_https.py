@@ -147,6 +147,22 @@ class HttpsTests(unittest.TestCase):
         with urllib.request.urlopen(request, context=self.trusting(), timeout=5) as r:
             return json.loads(r.read())["token"]
 
+    def test_the_pages_survive_a_cleanup_of_the_temp_folder(self):
+        self.open_pairing()
+        pages = [f for f in self.dir.iterdir() if f.suffix in (".html", ".js", ".css", ".png")]
+        self.assertGreaterEqual({f.name for f in pages}, {"index.html", "setup.html"})
+        kept = {f: f.read_bytes() for f in pages}
+        self.addCleanup(lambda: [f.write_bytes(data) for f, data in kept.items()])
+        for f in pages:
+            f.unlink()
+        for f, data in kept.items():
+            if f.name == "setup.html":
+                self.assertEqual(self.setup_get("/"), (200, data))
+                continue
+            path = "" if f.name == "index.html" else f.name
+            with urllib.request.urlopen(f"https://localhost:{self.client.HTTPS_PORT}/{path}", context=self.trusting(), timeout=5) as r:
+                self.assertEqual((r.status, r.read()), (200, data), f.name)
+
     def test_a_made_up_sender_address_is_ignored(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:  # 404, although the header says it comes from here
             self.client.ask("/quit", "POST", **{"X-Forwarded-For": "192.168.1.9", "X-Token": "wrong"})

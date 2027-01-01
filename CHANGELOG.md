@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.5
+
+- **Update** always installs the newest version. Before, a window that was open for a while could install an older one first
+- **What's new** lists all earlier versions too
+- The page on the phone keeps working when a cleanup program empties the temp folder of the PC
+
 ## 1.8.4
 
 - PC Remote now shows what is new before you install an update, and again after it. You can also read it later: open **Updates** and select **What's new**

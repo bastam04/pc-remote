@@ -111,6 +111,8 @@ class Window:
         if action == "close":
             self.close()
             return
+        if self.screen == "home":
+            self.look_for_update()
         if self.screen != "busy":
             {"--pair": self.pair, "--uninstall": self.ask_uninstall}.get(action, lambda: None)()
         self.root.deiconify()
@@ -387,11 +389,18 @@ class Window:
         self.update = found or self.update  # a look by hand can have found it already
         if self.screen == "home" and not self.sliding() and self.update is not self.drawn_update:
             self.home()
+        elif self.screen == "update" and found and found.number != self.shown_update:
+            self.draw_update()
 
     def updates(self):
         if not self.update:
             self.update_settings()
             return
+        self.draw_update()
+        self.look_for_update()  # an even newer one can be out since the window was opened
+
+    def draw_update(self):
+        self.shown_update = self.update.number
         self.show("update")
         self.text(44, f"Update to {self.update.name}", 26, bold=True)
         self.text(86, "Your phones stay paired.", 16, MUTED)
@@ -401,12 +410,11 @@ class Window:
         self.link(588, "Update settings", self.update_settings)
 
     def read_news(self):
-        """What is new in the version that is installed."""
+        """What is new in the installed version and all the ones before it."""
         import updater
-        now = updater.installed()
         self.show("news")
         self.text(44, "What's new", 26, bold=True)
-        self.notes(104, 486, self.news(now))
+        self.notes(104, 486, self.news(updater.installed(), before=(0,)))
         self.button(506, "Back", self.updates, main=True)
 
     @staticmethod
@@ -430,7 +438,7 @@ class Window:
             self.button(500, "Back", self.updates)
             return
         if setup_pc.FROZEN:
-            if self.news(updater.installed()):
+            if self.news(updater.installed(), before=(0,)):
                 self.link(390, "What's new", self.read_news, "#4da3ff")
             self.button(436, "Check now", self.check_now, BLUE, main=True)
         self.button(500, "Back", self.home)
@@ -461,25 +469,37 @@ class Window:
         def done(found):
             self.update = found
             if found:
-                self.updates()
-                return
-            self.show("latest")
-            self.text(230, "You have the latest version", 26, bold=True)
-            self.button(500, "Back", self.updates, main=True)
+                self.draw_update()
+            else:
+                self.have_latest()
         self.busy("Checking for updates")
         self.work(updater.check, done)
+
+    def have_latest(self):
+        self.show("latest")
+        self.text(230, "You have the latest version", 26, bold=True)
+        self.button(500, "Back", self.updates, main=True)
 
     def download(self):
         import setup_pc
         import updater
-        update = self.update
-        self.busy("Downloading")
-        tell = lambda percent: self.jobs.put(lambda: self.c.itemconfigure(self.step, text=f"Downloading {percent} %"))
+        self.busy("Checking for updates")
 
-        def start(_):
+        def job():
+            newest = updater.check()  # ask again, so nobody gets a version that was replaced in the meantime
+            if newest:
+                updater.download(newest, lambda percent: self.jobs.put(lambda: self.c.itemconfigure(
+                    self.step, text=f"Downloading {newest.name}, {percent} %")))
+            return newest
+
+        def start(newest):
+            self.update = newest
+            if not newest:
+                self.have_latest()
+                return
             setup_pc.launch("--update", program=updater.PROGRAM)
             self.root.destroy()  # the new version goes on from here
-        self.work(lambda: updater.download(update, tell), start)
+        self.work(job, start)
 
     def install(self):
         import setup_pc
